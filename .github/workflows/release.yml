@@ -132,4 +132,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Casks/stash.rb
           git commit -m "stash $version"
-          git push
+          git push origin HEAD:main # also works when the tap repo is still empty
