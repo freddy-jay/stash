@@ -28,4 +28,6 @@ PLIST
 # Ad hoc by default. Set SIGN_ID to a real identity (security find-identity -p codesigning)
 # so macOS keeps the Accessibility permission across rebuilds.
 codesign --force --sign "${SIGN_ID:--}" "$APP"
+# Tell Launch Services the bundle changed, or Finder and System Settings keep the old icon.
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP" || true
 echo "Built $APP"
