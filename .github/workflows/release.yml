@@ -105,8 +105,12 @@ jobs:
           if [ -z "$TAP_TOKEN" ]; then echo "::error::TAP_TOKEN not set: the release is out, the tap is not updated"; exit 1; fi
           version="${TAG#v}"
           owner="$GITHUB_REPOSITORY_OWNER"
-          git clone --depth 1 "https://x-access-token:$TAP_TOKEN@github.com/$owner/homebrew-tap.git" "$RUNNER_TEMP/tap"
-          cd "$RUNNER_TEMP/tap"
+          # Pass the token to git through the environment: not in the command line, not in .git/config.
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TAP_TOKEN" | base64 | tr -d '\n')"
+          export GIT_CONFIG_VALUE_0
+          git clone --depth 1 "https://github.com/$owner/homebrew-tap.git" "$RUNNER_TEMP/tap"
+          cd "$RUNNER_TEMP/tap" || exit 1
           mkdir -p Casks
           cat > Casks/stash.rb <<CASK
           cask "stash" do
