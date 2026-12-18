@@ -56,6 +56,8 @@ final class KeyPanel: NSPanel {
 
 final class PanelController {
     static let size = NSSize(width: 480, height: 488)
+    /// Smallest size that still fits the footer with five actions.
+    static let minSize = NSSize(width: 480, height: 320)
     let model: PanelModel
     private let panel: KeyPanel
     private var monitor: Any?
@@ -64,12 +66,13 @@ final class PanelController {
         model = PanelModel(store: store)
         panel = KeyPanel(
             contentRect: NSRect(origin: .zero, size: Self.size),
-            styleMask: [.borderless, .nonactivatingPanel],
+            styleMask: [.borderless, .nonactivatingPanel, .resizable],
             backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
-        panel.isMovableByWindowBackground = true
+        panel.minSize = Self.minSize
+        panel.setFrameAutosaveName("StashPanel") // keeps the size the user picks across launches
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.hidesOnDeactivate = false
@@ -81,6 +84,7 @@ final class PanelController {
         background.state = .active
         background.maskImage = Self.roundedMask(radius: 20)
         let content = NSHostingView(rootView: PanelView(model: model))
+        content.sizingOptions = [] // the window sets the size, so the user can resize it
         content.frame = background.bounds
         content.autoresizingMask = [.width, .height]
         background.addSubview(content)
@@ -98,7 +102,7 @@ final class PanelController {
         model.selectFirst()
         model.hoveredID = nil
         model.shown += 1
-        positionAtMouse()
+        centerOnScreen()
         panel.alphaValue = 0
         panel.makeKeyAndOrderFront(nil)
         panel.invalidateShadow()
@@ -136,14 +140,14 @@ final class PanelController {
         return nil
     }
 
-    private func positionAtMouse() {
+    /// Centers the panel on the screen with the mouse, so it opens where the user looks.
+    private func centerOnScreen() {
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main!
-        let size = panel.frame.size
         let area = screen.visibleFrame
-        let x = min(max(mouse.x - size.width / 2, area.minX), area.maxX - size.width)
-        let y = min(max(mouse.y - size.height, area.minY), area.maxY - size.height)
-        panel.setFrameOrigin(NSPoint(x: x, y: y))
+        let size = NSSize(width: min(panel.frame.width, area.width), height: min(panel.frame.height, area.height))
+        panel.setFrame(NSRect(x: area.midX - size.width / 2, y: area.midY - size.height / 2,
+                              width: size.width, height: size.height), display: false)
     }
 
     private static func roundedMask(radius: CGFloat) -> NSImage {
@@ -179,7 +183,8 @@ struct PanelView: View {
             Divider()
             Footer(model: model)
         }
-        .frame(width: PanelController.size.width, height: PanelController.size.height)
+        .frame(minWidth: PanelController.minSize.width, maxWidth: .infinity,
+               minHeight: PanelController.minSize.height, maxHeight: .infinity)
         .overlay(
             RoundedRectangle(cornerRadius: 20)
                 .strokeBorder(contrast == .increased ? Color.primary : Color.primary.opacity(scheme == .dark ? 0.30 : 0.18),
@@ -213,6 +218,7 @@ struct PanelView: View {
         .padding(.leading, 16)
         .padding(.trailing, 16)
         .frame(height: 56)
+        .background(DragArea())
     }
 
     private func list(_ items: [Item]) -> some View {
@@ -440,6 +446,7 @@ struct Footer: View {
         }
         .padding(.horizontal, 16)
         .frame(height: 40)
+        .background(DragArea())
     }
 
     private var actions: [(key: String, label: String)] {
@@ -531,6 +538,16 @@ struct AppIcon: View {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)?
             .deletingPathExtension().lastPathComponent ?? id
     }
+}
+
+/// Drags the window. SwiftUI views take the mouse first, so the panel background alone cannot.
+struct DragArea: NSViewRepresentable {
+    final class View: NSView {
+        override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+    }
+
+    func makeNSView(context: Context) -> View { View() }
+    func updateNSView(_ view: View, context: Context) {}
 }
 
 private extension View {
