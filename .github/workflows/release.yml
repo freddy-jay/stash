@@ -1,5 +1,5 @@
 # Builds, signs and notarizes Stash.app when a version tag such as v1.2.0 is pushed,
-# publishes it as a GitHub release, and updates the Homebrew cask in <owner>/homebrew-tap.
+# publishes it as a GitHub release (zip and disk image), and updates the Homebrew cask in <owner>/homebrew-tap.
 #
 # Repository secrets (Settings > Secrets and variables > Actions):
 #   DEVELOPER_ID_P12           base64 of the "Developer ID Application" certificate, exported as .p12
@@ -83,6 +83,25 @@ jobs:
           xcrun stapler staple Stash.app
           spctl --assess --type execute --verbose Stash.app
 
+      - name: Make disk image
+        if: env.SIGNED == 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          dmg="Stash-${TAG#v}.dmg"
+          stage="$RUNNER_TEMP/dmg"
+          mkdir -p "$stage"
+          ditto Stash.app "$stage/Stash.app"
+          ln -s /Applications "$stage/Applications" # drag target in the disk image window
+          hdiutil create -volname Stash -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg"
+          codesign --sign "$SIGN_ID" --timestamp "$dmg"
+          xcrun notarytool submit "$dmg" --wait \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+          xcrun stapler staple "$dmg"
+          spctl --assess --type open --context context:primary-signature --verbose "$dmg"
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -91,7 +110,14 @@ jobs:
           ditto -c -k --keepParent Stash.app "$zip"
           shasum -a 256 "$zip" | awk '{ print $1 }' > "$RUNNER_TEMP/sha256"
           if [ "$SIGNED" = true ]; then
-            gh release create "$TAG" "$zip" --verify-tag --title "Stash ${TAG#v}" --generate-notes
+            notes="$(printf '%s\n' \
+              '## Install' '' \
+              '```sh' 'brew install --cask freddy-jay/tap/stash' '```' '' \
+              'Already installed with Homebrew? Run `brew upgrade --cask stash`.' '' \
+              "Or download \`Stash-${TAG#v}.dmg\` below, open it and drag Stash to Applications." \
+              'Allow Accessibility access when macOS asks, so Stash can paste for you.')"
+            gh release create "$TAG" "$zip" "Stash-${TAG#v}.dmg" --verify-tag --title "Stash ${TAG#v}" \
+              --notes "$notes" --generate-notes
           else
             gh release create "$TAG" "$zip" --verify-tag --title "Stash ${TAG#v}" --generate-notes --prerelease \
               --notes "Not notarized: macOS will block this build. Build from source instead."

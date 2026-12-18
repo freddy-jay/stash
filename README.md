@@ -28,7 +28,7 @@ Right-click a clip for the same actions.
 brew install --cask freddy-jay/tap/stash
 ```
 
-Or download `Stash-<version>.zip` from [Releases](https://github.com/freddy-jay/stash/releases), unzip it and move Stash to Applications. Open it, then allow Accessibility access when macOS asks.
+Or download `Stash-<version>.dmg` from [Releases](https://github.com/freddy-jay/stash/releases), open it and drag Stash to Applications. Then open Stash and allow Accessibility access when macOS asks.
 
 ## Run locally
 
