@@ -13,7 +13,16 @@ public struct Item: Codable, Identifiable, Equatable {
     /// Set only when the optional secret timer is on.
     public var expiresAt: Date? = nil
     public var sourceApp: String? = nil
+    /// Marked private by the user. Not encoded: private items never touch disk.
+    public var isPrivate = false
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, text, rtf, imageHash, date, pinned, expiresAt, sourceApp
+    }
 
     /// Text that looks like a key or token. Unpinned secrets are kept in memory only.
     public var isSecret: Bool { kind == .text && Secrets.looksSecret(text ?? "") }
+
+    /// Kept in memory only, never written to `history.json`.
+    public var memoryOnly: Bool { !pinned && (isPrivate || isSecret) }
 }

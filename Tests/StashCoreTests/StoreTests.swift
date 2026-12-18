@@ -1,9 +1,11 @@
+import CryptoKit
 import Foundation
 import XCTest
 @testable import StashCore
 
 final class StoreTests: XCTestCase {
     var dir: URL!
+    let key = SymmetricKey(size: .bits256)
 
     override func setUp() {
         dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -23,7 +25,7 @@ final class StoreTests: XCTestCase {
     }
 
     func testDuplicateMovesToTopAndKeepsPin() {
-        let store = Store(dir: dir)
+        let store = Store(dir: dir, privacyKey: key)
         store.addText("a")
         store.addText("b")
         store.togglePin(store.items[1].id) // pin "a"
@@ -33,7 +35,7 @@ final class StoreTests: XCTestCase {
     }
 
     func testLimitDropsOldestUnpinnedOnly() {
-        let store = Store(dir: dir, limit: 2)
+        let store = Store(dir: dir, privacyKey: key, limit: 2)
         store.addText("pinned")
         store.togglePin(store.items[0].id)
         store.addText("1"); store.addText("2"); store.addText("3")
@@ -42,18 +44,18 @@ final class StoreTests: XCTestCase {
 
     func testSecretsExpireAndNeverPersist() {
         let now = Date()
-        let store = Store(dir: dir, secretTTL: 60)
+        let store = Store(dir: dir, privacyKey: key, secretTTL: 60)
         store.addText("plain", now: now)
         store.addText("sk-" + String(repeating: "x", count: 30), now: now)
         XCTAssertEqual(store.items.count, 2)
-        XCTAssertEqual(Store(dir: dir).items.map(\.text), ["plain"]) // reload from disk
+        XCTAssertEqual(Store(dir: dir, privacyKey: key).items.map(\.text), ["plain"]) // reload from disk
         XCTAssertFalse(store.pruneExpired(now: now.addingTimeInterval(59)))
         XCTAssertTrue(store.pruneExpired(now: now.addingTimeInterval(60)))
         XCTAssertEqual(store.items.map(\.text), ["plain"])
     }
 
     func testImageDedupeAndFileCleanup() throws {
-        let store = Store(dir: dir)
+        let store = Store(dir: dir, privacyKey: key)
         let png = Data([1, 2, 3])
         store.addImage(png: png)
         store.addImage(png: png)
@@ -66,6 +68,8 @@ final class StoreTests: XCTestCase {
 }
 
 final class SecretPinTests: XCTestCase {
+    let key = SymmetricKey(size: .bits256)
+
     func testSecretGluedToUnderscoreIsDetected() {
         XCTAssertTrue(Secrets.looksSecret("MYAPP_KEY_sk-proj-abcdefghijklmnopqrstuvwxyz"))
         XCTAssertFalse(Secrets.looksSecret("task-abcdefghijklmnopqrstuvwxyz"))
@@ -74,14 +78,14 @@ final class SecretPinTests: XCTestCase {
     func testUnpinnedSecretGoesBackToMemoryOnly() {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
-        let store = Store(dir: dir)
+        let store = Store(dir: dir, privacyKey: key)
         store.addText("sk-" + String(repeating: "x", count: 30))
         let id = store.items[0].id
         store.togglePin(id)
-        XCTAssertEqual(Store(dir: dir).items.count, 1) // pinned on purpose: saved
+        XCTAssertEqual(Store(dir: dir, privacyKey: key).items.count, 1) // pinned on purpose: saved
         store.togglePin(id)
         XCTAssertNil(store.items[0].expiresAt) // timer is off by default
-        XCTAssertEqual(Store(dir: dir).items.count, 0) // unpinned: off disk again
+        XCTAssertEqual(Store(dir: dir, privacyKey: key).items.count, 0) // unpinned: off disk again
     }
 
     func testCatchAllKeyRule() {
@@ -106,10 +110,10 @@ final class SecretPinTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
         let now = Date()
-        let off = Store(dir: dir)
+        let off = Store(dir: dir, privacyKey: key)
         off.addText("ghp_" + String(repeating: "a", count: 36), now: now)
         XCTAssertFalse(off.pruneExpired(now: now.addingTimeInterval(3600)))
         XCTAssertEqual(off.items.count, 1)
-        XCTAssertEqual(Store(dir: dir).items.count, 0) // still never on disk
+        XCTAssertEqual(Store(dir: dir, privacyKey: key).items.count, 0) // still never on disk
     }
 }

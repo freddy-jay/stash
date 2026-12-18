@@ -8,6 +8,6 @@ to reproduce it, and which version or commit you used.
 
 Examples of what counts:
 
-- A secret that Stash writes to disk when it should keep it in memory only.
+- A secret, or a clip marked private, that Stash writes to disk when it should keep it in memory only.
 - A copy from a password manager that Stash records when it should skip it.
 - Any way for Stash to send data off the Mac (it should never use the network).

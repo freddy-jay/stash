@@ -5,8 +5,9 @@ cd "$(dirname "$0")"
 swift build -c release
 APP=Stash.app
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/Stash "$APP/Contents/MacOS/Stash"
+cp Resources/Stash.icns "$APP/Contents/Resources/Stash.icns"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -15,6 +16,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleIdentifier</key><string>local.stash</string>
     <key>CFBundleName</key><string>Stash</string>
     <key>CFBundleExecutable</key><string>Stash</string>
+    <key>CFBundleIconFile</key><string>Stash.icns</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.1</string>
     <key>CFBundleVersion</key><string>1</string>

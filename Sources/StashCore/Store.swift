@@ -10,14 +10,25 @@ public final class Store {
     public var limit: Int
     /// Seconds before a secret is deleted from memory. 0 keeps it until Stash quits.
     public var secretTTL: TimeInterval
+    /// Keyed hashes of text the user marked private, so a new copy of it is hidden too.
+    /// Keyed, so short text such as a PIN cannot be found by hashing guesses.
+    private var privateHashes: Set<String> = []
+    private let privacyKey: SymmetricKey
 
     var file: URL { dir.appendingPathComponent("history.json") }
     var imagesDir: URL { dir.appendingPathComponent("images") }
+    var privateFile: URL { dir.appendingPathComponent("private.json") }
 
-    public init(dir: URL, limit: Int = 200, secretTTL: TimeInterval = 0) {
+    /// `privacyKey` must stay the same across launches for the private list to work.
+    public init(dir: URL, privacyKey: SymmetricKey, limit: Int = 200, secretTTL: TimeInterval = 0) {
         self.dir = dir
         self.limit = limit
         self.secretTTL = secretTTL
+        self.privacyKey = privacyKey
+        if let data = try? Data(contentsOf: privateFile),
+           let saved = try? JSONDecoder().decode([String].self, from: data) {
+            privateHashes = Set(saved)
+        }
         try? FileManager.default.createDirectory(at: imagesDir, withIntermediateDirectories: true)
         if let data = try? Data(contentsOf: file),
            let saved = try? JSONDecoder().decode([Item].self, from: data) {
@@ -30,6 +41,7 @@ public final class Store {
 
     public func addText(_ text: String, rtf: Data? = nil, sourceApp: String? = nil, now: Date = Date()) {
         var item = Item(kind: .text, text: text, rtf: rtf, date: now, sourceApp: sourceApp)
+        item.isPrivate = privateHashes.contains(privacyHash(text))
         if secretTTL > 0, item.isSecret { item.expiresAt = now.addingTimeInterval(secretTTL) }
         insert(item) { $0.kind == .text && $0.text == text }
     }
@@ -51,12 +63,33 @@ public final class Store {
     }
 
     public func togglePin(_ id: UUID, now: Date = Date()) {
-        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
+        guard let i = items.firstIndex(where: { $0.id == id }), !items[i].isPrivate else { return }
         items[i].pinned.toggle()
         if items[i].pinned {
             items[i].expiresAt = nil // a pinned secret is kept on purpose
         } else if secretTTL > 0, items[i].isSecret {
             items[i].expiresAt = now.addingTimeInterval(secretTTL) // unpinned secret: timer again
+        }
+        save()
+    }
+
+    /// Marks a text item private (memory only, hidden in the list) or back to normal.
+    /// Remembers the text as a keyed hash, so the same text is hidden when copied again.
+    public func togglePrivate(_ id: UUID, now: Date = Date()) {
+        guard let item = items.first(where: { $0.id == id }), item.kind == .text else { return }
+        let hash = privacyHash(item.text ?? "")
+        let mark = !item.isPrivate
+        if mark { privateHashes.insert(hash) } else { privateHashes.remove(hash) }
+        // Every item with the same text, as the hash sees it ("abc" and "abc\n").
+        for i in items.indices where items[i].kind == .text && privacyHash(items[i].text ?? "") == hash {
+            items[i].isPrivate = mark
+            if mark && items[i].pinned {
+                items[i].pinned = false
+                if secretTTL > 0, items[i].isSecret { items[i].expiresAt = now.addingTimeInterval(secretTTL) }
+            }
+        }
+        if let data = try? JSONEncoder().encode(privateHashes.sorted()) {
+            try? data.write(to: privateFile, options: .atomic)
         }
         save()
     }
@@ -84,6 +117,12 @@ public final class Store {
     // MARK: - Private
 
     func imageURL(hash: String) -> URL { imagesDir.appendingPathComponent(hash + ".png") }
+
+    func privacyHash(_ text: String) -> String {
+        let normalized = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return HMAC<SHA256>.authenticationCode(for: Data(normalized.utf8), using: privacyKey)
+            .map { String(format: "%02x", $0) }.joined()
+    }
 
     private func insert(_ new: Item, sameAs: (Item) -> Bool) {
         var new = new
@@ -115,7 +154,7 @@ public final class Store {
     }
 
     private func save() {
-        let keep = items.filter { $0.pinned || !$0.isSecret } // unpinned secrets never touch disk
+        let keep = items.filter { !$0.memoryOnly } // private items and unpinned secrets never touch disk
         guard let data = try? JSONEncoder().encode(keep) else { return }
         try? data.write(to: file, options: .atomic)
     }

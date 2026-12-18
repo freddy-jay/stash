@@ -1,0 +1,91 @@
+import Foundation
+
+/// What a history row shows. Derived from the item each time, never stored.
+public struct RowContent: Equatable {
+    public enum Kind: Equatable {
+        case text, lines, image, link, secret, `private`
+        case color(red: Double, green: Double, blue: Double)
+    }
+
+    public var kind: Kind
+    public var title: String
+    public var detail: String
+
+    /// Short time since `date`: "now", "5m", "3h", "2d".
+    public static func age(from date: Date, now: Date = Date()) -> String {
+        let s = max(0, now.timeIntervalSince(date))
+        switch s {
+        case ..<60: return "now"
+        case ..<3600: return "\(Int(s / 60))m"
+        case ..<86400: return "\(Int(s / 3600))h"
+        default: return "\(Int(s / 86400))d"
+        }
+    }
+}
+
+extension Item {
+    public var content: RowContent {
+        if kind == .image { return RowContent(kind: .image, title: "PNG image", detail: "") }
+        let head = String((text ?? "").prefix(2000)) // rows show two lines at most
+        if isPrivate { return RowContent(kind: .private, title: Self.privateMask(head), detail: "") }
+        if isSecret {
+            // Mask before cutting, so a key cut in half is still hidden.
+            let masked = Secrets.masked(head).split(whereSeparator: \.isNewline).joined(separator: " ")
+            return RowContent(kind: .secret, title: masked.trimmingCharacters(in: .whitespaces), detail: "")
+        }
+        let trimmed = head.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let rgb = Self.hexColor(trimmed) {
+            return RowContent(kind: .color(red: rgb.0, green: rgb.1, blue: rgb.2), title: trimmed.uppercased(), detail: "")
+        }
+        if let url = Self.link(trimmed), let host = url.host() {
+            let query = url.query().map { "?" + $0 } ?? ""
+            return RowContent(kind: .link, title: host, detail: url.path() + query)
+        }
+        let lines = trimmed.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        if lines.count > 1 { return RowContent(kind: .lines, title: lines[0], detail: lines[1]) }
+        return RowContent(kind: .text, title: lines.first ?? "", detail: "")
+    }
+
+    /// Second line for secret and private rows. Nil for other rows.
+    public func status(now: Date = Date()) -> String? {
+        guard isPrivate || isSecret else { return nil }
+        var status = "In memory until quit"
+        if pinned {
+            status = "Saved on this Mac"
+        } else if let expiresAt {
+            status = "Hides in \(max(1, Int((expiresAt.timeIntervalSince(now) / 60).rounded(.up)))) min"
+        }
+        return isPrivate ? "Private · " + status : status
+    }
+
+    /// Search that never looks inside private items or unmasked keys.
+    public func matches(_ query: String) -> Bool {
+        if isPrivate { return query.count >= 2 && "private".hasPrefix(query.lowercased()) }
+        if kind == .image || isSecret {
+            let c = content
+            return c.title.localizedStandardContains(query) || c.detail.localizedStandardContains(query)
+        }
+        return (text ?? "").localizedStandardContains(query)
+    }
+
+    /// Shows no character of the text: even one letter helps someone guess a short password.
+    static func privateMask(_ text: String) -> String { "••••••" }
+
+    /// "#RGB" or "#RRGGBB" as 0...1 components.
+    static func hexColor(_ text: String) -> (Double, Double, Double)? {
+        guard text.first == "#", [4, 7].contains(text.count) else { return nil }
+        var hex = String(text.dropFirst())
+        if hex.count == 3 { hex = hex.map { "\($0)\($0)" }.joined() }
+        guard let value = UInt32(hex, radix: 16) else { return nil }
+        return (Double(value >> 16 & 0xFF) / 255, Double(value >> 8 & 0xFF) / 255, Double(value & 0xFF) / 255)
+    }
+
+    /// A single http(s) URL and nothing else.
+    static func link(_ text: String) -> URL? {
+        guard !text.contains(where: \.isWhitespace), let url = URL(string: text),
+              ["http", "https"].contains(url.scheme?.lowercased()) else { return nil }
+        return url
+    }
+}

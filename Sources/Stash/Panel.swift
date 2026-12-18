@@ -1,12 +1,14 @@
 import AppKit
+import ImageIO
 import StashCore
 import SwiftUI
 
 @Observable
 final class PanelModel {
     let store: Store
-    var query = "" { didSet { selection = 0 } }
-    var selection = 0
+    var query = "" { didSet { selectFirst() } }
+    var selectedID: UUID?
+    var hoveredID: UUID?
     var shown = 0 // bumped on each show, to refocus the search field
     var onPick: ((Item, _ plain: Bool) -> Void)?
 
@@ -14,14 +16,35 @@ final class PanelModel {
 
     var visible: [Item] {
         let all = store.ordered
-        guard !query.isEmpty else { return all }
-        return all.filter { $0.text?.localizedCaseInsensitiveContains(query) ?? false }
+        return query.isEmpty ? all : all.filter { $0.matches(query) }
     }
 
-    var selected: Item? { visible.indices.contains(selection) ? visible[selection] : nil }
+    var selected: Item? { visible.first { $0.id == selectedID } }
+
+    /// The newest recent item, or the first match while searching.
+    func selectFirst() {
+        let items = visible
+        selectedID = (query.isEmpty ? items.first { !$0.pinned } ?? items.first : items.first)?.id
+    }
 
     func move(_ delta: Int) {
-        selection = max(0, min(visible.count - 1, selection + delta))
+        let items = visible
+        guard !items.isEmpty else { return }
+        let i = items.firstIndex { $0.id == selectedID } ?? 0
+        selectedID = items[max(0, min(items.count - 1, i + delta))].id
+        hoveredID = nil
+    }
+
+    func pick(plain: Bool) { if let selected { onPick?(selected, plain) } }
+    func togglePin() { if let id = selectedID { store.togglePin(id) } }
+    func togglePrivate() { if let id = selectedID { store.togglePrivate(id) } }
+
+    func delete() {
+        let items = visible
+        guard let i = items.firstIndex(where: { $0.id == selectedID }) else { return }
+        store.delete(items[i].id)
+        let rest = visible
+        selectedID = rest.isEmpty ? nil : rest[min(i, rest.count - 1)].id
     }
 }
 
@@ -32,6 +55,7 @@ final class KeyPanel: NSPanel {
 }
 
 final class PanelController {
+    static let size = NSSize(width: 480, height: 488)
     let model: PanelModel
     private let panel: KeyPanel
     private var monitor: Any?
@@ -39,17 +63,29 @@ final class PanelController {
     init(store: Store) {
         model = PanelModel(store: store)
         panel = KeyPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 440, height: 480),
-            styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView],
+            contentRect: NSRect(origin: .zero, size: Self.size),
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: false)
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
         panel.isMovableByWindowBackground = true
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.hidesOnDeactivate = false
-        [.closeButton, .miniaturizeButton, .zoomButton].forEach { panel.standardWindowButton($0)?.isHidden = true }
-        panel.contentView = NSHostingView(rootView: PanelView(model: model))
+
+        // System material, kept in its active look: Stash itself is never the active app.
+        let background = NSVisualEffectView(frame: NSRect(origin: .zero, size: Self.size))
+        background.material = .popover
+        background.blendingMode = .behindWindow
+        background.state = .active
+        background.maskImage = Self.roundedMask(radius: 20)
+        let content = NSHostingView(rootView: PanelView(model: model))
+        content.frame = background.bounds
+        content.autoresizingMask = [.width, .height]
+        background.addSubview(content)
+        panel.contentView = background
+
         NotificationCenter.default.addObserver(
             forName: NSWindow.didResignKeyNotification, object: panel, queue: .main
         ) { [weak self] _ in self?.hide() }
@@ -59,15 +95,24 @@ final class PanelController {
 
     func show() {
         model.query = ""
-        model.selection = 0
+        model.selectFirst()
+        model.hoveredID = nil
         model.shown += 1
         positionAtMouse()
+        panel.alphaValue = 0
         panel.makeKeyAndOrderFront(nil)
+        panel.invalidateShadow()
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.12
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().alphaValue = 1
+        }
         if monitor == nil {
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] in self?.handle($0) }
         }
     }
 
+    /// Closes at once, with no fade: the panel must stop being key before Stash sends ⌘V.
     func hide() {
         panel.orderOut(nil)
         if let monitor { NSEvent.removeMonitor(monitor) }
@@ -78,12 +123,14 @@ final class PanelController {
     private func handle(_ event: NSEvent) -> NSEvent? {
         let mods = event.modifierFlags.intersection([.command, .option, .control, .shift]) // ignore Caps Lock, fn
         switch (event.keyCode, mods) {
-        case (126, _): model.move(-1)                                   // ↑
-        case (125, _): model.move(1)                                    // ↓
-        case (53, _): hide()                                            // esc
-        case (36, let m): if let item = model.selected { model.onPick?(item, m.contains(.option)) } // ↵, ⌥↵
-        case (35, .command): if let item = model.selected { model.store.togglePin(item.id) }       // ⌘P
-        case (51, .command): if let item = model.selected { model.store.delete(item.id); model.move(0) } // ⌘⌫
+        case (126, _): model.move(-1)                    // ↑
+        case (125, _): model.move(1)                     // ↓
+        case (53, _): hide()                             // esc
+        case (36, let m): model.pick(plain: m.contains(.option)) // ↵, ⌥↵
+        case (35, .command): model.togglePin()           // ⌘P
+        case (37, .command): model.togglePrivate()       // ⌘L
+        case (40, .command): model.query = ""            // ⌘K
+        case (51, .command): model.delete()              // ⌘⌫
         default: return event
         }
         return nil
@@ -98,86 +145,397 @@ final class PanelController {
         let y = min(max(mouse.y - size.height, area.minY), area.maxY - size.height)
         panel.setFrameOrigin(NSPoint(x: x, y: y))
     }
+
+    private static func roundedMask(radius: CGFloat) -> NSImage {
+        let side = radius * 2 + 1
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        image.resizingMode = .stretch
+        return image
+    }
 }
+
+// MARK: - Views
 
 struct PanelView: View {
     @Bindable var model: PanelModel
     @FocusState private var searchFocused: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        let items = model.visible
         VStack(spacing: 0) {
-            TextField("Search clipboard history", text: $model.query)
-                .textFieldStyle(.plain)
-                .font(.title3)
-                .padding(12)
-                .focused($searchFocused)
+            header(count: items.count)
             Divider()
-            if model.visible.isEmpty {
-                Spacer()
-                Text(model.query.isEmpty ? "Nothing copied yet" : "No matches").foregroundStyle(.secondary)
-                Spacer()
-            } else {
-                list
+            Group {
+                if items.isEmpty { empty } else { list(items) }
             }
+            .frame(maxHeight: .infinity)
             Divider()
-            Text("↵ paste   ⌥↵ plain text   ⌘P pin   ⌘⌫ delete   esc close")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(8)
+            Footer(model: model)
         }
-        .frame(width: 440, height: 480)
-        .background(.regularMaterial)
+        .frame(width: PanelController.size.width, height: PanelController.size.height)
+        .overlay(
+            RoundedRectangle(cornerRadius: 20)
+                .strokeBorder(contrast == .increased ? Color.primary : Color.primary.opacity(scheme == .dark ? 0.30 : 0.18),
+                              lineWidth: contrast == .increased ? 1.5 : 0.5))
         .onAppear { searchFocused = true }
         .onChange(of: model.shown) { searchFocused = true }
     }
 
-    private var list: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 2) {
-                    ForEach(Array(model.visible.enumerated()), id: \.element.id) { index, item in
-                        Row(item: item, store: model.store, selected: index == model.selection)
-                            .id(item.id)
-                            .onTapGesture { model.onPick?(item, false) }
-                    }
+    private func header(count: Int) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 32)
+                .accessibilityHidden(true)
+            TextField("Search clipboard", text: $model.query)
+                .textFieldStyle(.plain)
+                .font(.system(size: 18))
+                .focused($searchFocused)
+            if !model.query.isEmpty {
+                Text("\(count) \(count == 1 ? "result" : "results")").meta(weight: .medium)
+                Button { model.query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 15)).foregroundStyle(.secondary)
                 }
-                .padding(6)
-            }
-            .onChange(of: model.selection) {
-                if let id = model.selected?.id { proxy.scrollTo(id) }
+                .buttonStyle(.plain)
+                .help("Clear search (⌘K)")
+            } else if count > 0 {
+                Text("\(count) \(count == 1 ? "item" : "items")").meta(weight: .medium)
             }
         }
+        .padding(.leading, 16)
+        .padding(.trailing, 16)
+        .frame(height: 56)
+    }
+
+    private func list(_ items: [Item]) -> some View {
+        let pinned = items.filter(\.pinned)
+        let recent = items.filter { !$0.pinned }
+        return ScrollViewReader { proxy in
+            ScrollView {
+                TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if !pinned.isEmpty { section("Pinned", pinned, now: timeline.date) }
+                        if !pinned.isEmpty && !recent.isEmpty { Spacer().frame(height: 8) }
+                        if !recent.isEmpty { section("Recent", recent, now: timeline.date) }
+                    }
+                    .padding(.bottom, 8)
+                }
+            }
+            .onChange(of: model.selectedID) {
+                if let id = model.selectedID { proxy.scrollTo(id) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ items: [Item], now: Date) -> some View {
+        Text(title)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.leading, 16)
+            .frame(height: 24)
+            .accessibilityAddTraits(.isHeader)
+        ForEach(items) { item in
+            Row(item: item, store: model.store, query: model.query, now: now,
+                selected: item.id == model.selectedID, hovered: item.id == model.hoveredID)
+                .id(item.id)
+                .padding(.horizontal, 8)
+                .onHover { inside in
+                    if inside { model.hoveredID = item.id } else if model.hoveredID == item.id { model.hoveredID = nil }
+                }
+                .onTapGesture { model.onPick?(item, false) }
+                .contextMenu { menu(for: item) }
+        }
+    }
+
+    @ViewBuilder
+    private func menu(for item: Item) -> some View {
+        Button("Paste") { model.onPick?(item, false) }
+        if item.kind == .text { Button("Paste as Plain Text") { model.onPick?(item, true) } }
+        if !item.isPrivate {
+            Button(item.pinned ? "Unpin" : "Pin") { model.store.togglePin(item.id) }
+        }
+        if item.kind == .text {
+            Button(item.isPrivate ? "Remove Privacy" : (item.pinned ? "Unpin and Make Private" : "Make Private")) {
+                model.store.togglePrivate(item.id)
+            }
+        }
+        Divider()
+        Button("Delete") { model.selectedID = item.id; model.delete() }
+    }
+
+    private var empty: some View {
+        let first = model.query.isEmpty
+        return VStack(spacing: 0) {
+            Image(systemName: first ? "list.clipboard" : "magnifyingglass")
+                .font(.system(size: 36, weight: .light))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(first ? "Nothing copied yet" : "No matches")
+                .font(.system(size: 17, weight: .semibold))
+                .padding(.top, 16)
+            Group {
+                if first {
+                    Text("Copy something, then press ⌘⇧V to find it here.\nStash keeps your history on this Mac.")
+                } else {
+                    Text("Try a different word or clear your search.")
+                }
+            }
+            .font(.system(size: 13))
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .lineSpacing(4)
+            .padding(.top, 8)
+        }
+        .padding(.bottom, 24)
     }
 }
 
 struct Row: View {
     let item: Item
     let store: Store
+    let query: String
+    let now: Date
     let selected: Bool
+    let hovered: Bool
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        let content = item.content
         HStack(spacing: 8) {
-            if item.kind == .image, let url = store.imageURL(for: item), let image = NSImage(contentsOf: url) {
-                Image(nsImage: image).resizable().scaledToFit().frame(height: 48)
-                Spacer()
-            } else {
-                Text(preview).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+            leading(content).frame(width: 32, height: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                title(content)
+                subtitle(content)
             }
-            if item.isSecret && !item.pinned {
-                Image(systemName: "lock.fill").help("Looks like a key. Hidden here, kept in memory only, never saved to disk.")
-            }
-            if item.pinned { Image(systemName: "pin.fill") }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if selected { symbol("return", 12, .semibold).accessibilityLabel("Return pastes") }
+            if item.pinned { symbol("pin.fill", 11).accessibilityLabel("Pinned") }
+            AppIcon(bundleID: item.sourceApp).frame(width: 20, height: 20)
+            Text(RowContent.age(from: item.date, now: now))
+                .meta()
+                .monospacedDigit()
+                .frame(minWidth: 24, alignment: .trailing)
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(selected ? Color.accentColor.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .frame(height: Self.isShort(content) ? 40 : 48)
+        .background(background)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private var preview: String {
-        // Mask before cutting, so a key cut in half is still hidden.
-        let masked = Secrets.masked(String((item.text ?? "").prefix(2000)))
-        let text = masked.prefix(300).split(whereSeparator: \.isNewline).joined(separator: " ⏎ ")
-        return text.trimmingCharacters(in: .whitespaces)
+    static func isShort(_ content: RowContent) -> Bool {
+        if case .color = content.kind { return true }
+        return content.kind == .text
+    }
+
+    @ViewBuilder
+    private var background: some View {
+        let shape = RoundedRectangle(cornerRadius: 10)
+        let increased = contrast == .increased
+        if selected {
+            shape.fill(Color.accentColor.opacity(0.16))
+                .overlay(increased ? shape.strokeBorder(Color.primary, lineWidth: 2) : nil)
+        } else if hovered {
+            shape.fill(Color.primary.opacity(increased ? 0.12 : 0.06))
+                .overlay(increased ? shape.strokeBorder(Color.secondary, lineWidth: 1) : nil)
+        }
+    }
+
+    @ViewBuilder
+    private func leading(_ content: RowContent) -> some View {
+        switch content.kind {
+        case .image:
+            Thumbnail(url: store.imageURL(for: item))
+        case let .color(red, green, blue):
+            // Clipboard content, never an interface accent.
+            RoundedRectangle(cornerRadius: 6)
+                .fill(Color(.sRGB, red: red, green: green, blue: blue))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.22), lineWidth: 0.5))
+                .frame(width: 24, height: 24)
+        case .link: symbol("link", 16, .medium).foregroundStyle(.secondary)
+        case .secret: symbol("lock", 16, .medium).foregroundStyle(.secondary)
+        case .private: symbol("lock.fill", 16, .medium).foregroundStyle(.secondary)
+        case .text, .lines: symbol("text.alignleft", 16, .medium).foregroundStyle(.secondary)
+        }
+    }
+
+    private func title(_ content: RowContent) -> some View {
+        let plain = content.kind == .text || content.kind == .lines
+        let highlight = plain || content.kind == .link
+        return Text(highlight ? Self.highlighted(content.title, query) : AttributedString(content.title))
+            .font(.system(size: 13, weight: plain ? .regular : .medium))
+            .lineLimit(1)
+            .truncationMode(.tail)
+    }
+
+    @ViewBuilder
+    private func subtitle(_ content: RowContent) -> some View {
+        if let status = item.status(now: now) {
+            HStack(spacing: 4) {
+                if item.expiresAt != nil && !item.pinned { symbol("timer", 10, .medium) }
+                Text(status)
+            }
+            .meta()
+        } else if content.kind == .lines {
+            Text(Self.highlighted(content.detail, query)).font(.system(size: 13)).lineLimit(1)
+        } else if content.kind == .image, let size = Thumbnail.pixelSize(store.imageURL(for: item)) {
+            Text("\(Int(size.width)) × \(Int(size.height)) pixels").meta()
+        } else if !content.detail.isEmpty {
+            Text(Self.highlighted(content.detail, query)).meta().lineLimit(1).truncationMode(.middle)
+        }
+    }
+
+    private func symbol(_ name: String, _ size: CGFloat, _ weight: Font.Weight = .regular) -> some View {
+        Image(systemName: name).font(.system(size: size, weight: weight))
+    }
+
+    /// Bold and underline the search matches.
+    static func highlighted(_ text: String, _ query: String) -> AttributedString {
+        var result = AttributedString(text)
+        guard !query.isEmpty else { return result }
+        var start = text.startIndex
+        while let found = text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], range: start..<text.endIndex),
+              !found.isEmpty {
+            if let range = Range(found, in: result) {
+                result[range].inlinePresentationIntent = .stronglyEmphasized
+                result[range].underlineStyle = .single
+            }
+            start = found.upperBound
+        }
+        return result
+    }
+}
+
+struct Footer: View {
+    let model: PanelModel
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let actions = self.actions
+        HStack(spacing: 12) {
+            ForEach(actions, id: \.key) { action in
+                HStack(spacing: 8) {
+                    keycap(action.key)
+                    Text(action.label).font(.system(size: 11))
+                }
+                .fixedSize()
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                keycap("esc")
+                if actions.count < 5 { Text("Close").font(.system(size: 11)) }
+            }
+            .fixedSize()
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 40)
+    }
+
+    private var actions: [(key: String, label: String)] {
+        guard let item = model.selected else {
+            return model.query.isEmpty ? [] : [("⌘K", "Clear search")]
+        }
+        var result: [(key: String, label: String)] = [("↵", "Paste")]
+        if item.kind == .text && (!item.isSecret || item.isPrivate) { result.append(("⌥↵", "Plain text")) }
+        if !item.isPrivate {
+            result.append(("⌘P", item.pinned ? "Unpin" : (item.isSecret ? "Pin to disk" : "Pin")))
+        }
+        if item.kind == .text { result.append(("⌘L", item.isPrivate ? "Unmark" : "Private")) }
+        result.append(("⌘⌫", "Delete"))
+        return result
+    }
+
+    private func keycap(_ label: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 4)
+        let increased = contrast == .increased
+        return Text(label)
+            .font(.system(size: 11, weight: .medium))
+            .padding(.horizontal, 5)
+            .frame(minWidth: 20, minHeight: 18)
+            .background(shape.fill(Color.primary.opacity(scheme == .dark ? 0.13 : 0.065)))
+            .overlay(shape.strokeBorder(increased ? Color.primary : Color.primary.opacity(0.16),
+                                        lineWidth: increased ? 1 : 0.5))
+    }
+}
+
+/// Small image preview and pixel size, read once per file and cached.
+struct Thumbnail: View {
+    let url: URL?
+    private static var cache: [URL: (image: NSImage, size: CGSize)] = [:]
+
+    var body: some View {
+        if let url, let entry = Self.load(url) {
+            Image(nsImage: entry.image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 32, height: 24)
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.primary.opacity(0.22), lineWidth: 0.5))
+        } else {
+            Image(systemName: "photo").font(.system(size: 18)).foregroundStyle(.secondary)
+        }
+    }
+
+    static func pixelSize(_ url: URL?) -> CGSize? { url.flatMap(load)?.size }
+
+    private static func load(_ url: URL) -> (image: NSImage, size: CGSize)? {
+        if let hit = cache[url] { return hit }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = props[kCGImagePropertyPixelWidth] as? Int,
+              let height = props[kCGImagePropertyPixelHeight] as? Int,
+              let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceThumbnailMaxPixelSize: 96,
+              ] as CFDictionary)
+        else { return nil }
+        let entry = (NSImage(cgImage: thumb, size: .zero), CGSize(width: width, height: height))
+        cache[url] = entry
+        return entry
+    }
+}
+
+/// The icon of the app a clip was copied from, cached by bundle id.
+struct AppIcon: View {
+    let bundleID: String?
+    private static var cache: [String: NSImage] = [:]
+
+    var body: some View {
+        if let bundleID, let icon = Self.icon(bundleID) {
+            Image(nsImage: icon).resizable().interpolation(.high).accessibilityLabel(Self.name(bundleID))
+        } else {
+            Color.clear
+        }
+    }
+
+    private static func icon(_ id: String) -> NSImage? {
+        if let hit = cache[id] { return hit }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
+        let icon = NSWorkspace.shared.icon(forFile: url.path)
+        cache[id] = icon
+        return icon
+    }
+
+    private static func name(_ id: String) -> String {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)?
+            .deletingPathExtension().lastPathComponent ?? id
+    }
+}
+
+private extension View {
+    /// Secondary text: 11 pt, secondary label color.
+    func meta(weight: Font.Weight = .regular) -> some View {
+        font(.system(size: 11, weight: weight)).foregroundStyle(.secondary)
     }
 }

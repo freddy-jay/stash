@@ -12,7 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Stash")
         // Optional secret timer: defaults write local.stash secretTTL -int 120
-        store = Store(dir: dir, secretTTL: UserDefaults.standard.double(forKey: "secretTTL"))
+        store = Store(dir: dir, privacyKey: Keychain.privacyKey(), secretTTL: UserDefaults.standard.double(forKey: "secretTTL"))
         watcher = Watcher(store: store)
         watcher.start()
 
@@ -24,7 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: "Stash")
+        statusItem.button?.image = Self.menuBarIcon()
+        statusItem.button?.setAccessibilityLabel("Stash")
         let menu = NSMenu()
         menu.addItem(withTitle: "Show History (⌘⇧V)", action: #selector(showPanel), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Clear History (keeps pins)", action: #selector(clear), keyEquivalent: "").target = self
@@ -33,6 +34,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.menu = menu
 
         Paster.askForAccessibility()
+    }
+
+    /// 16 pt template image, so the menu bar tints it for light and dark.
+    static func menuBarIcon() -> NSImage? {
+        let style = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium, scale: .medium)
+            .applying(.preferringMonochrome())
+        guard let mark = NSImage(systemSymbolName: "list.clipboard", accessibilityDescription: "Stash")?
+            .withSymbolConfiguration(style) else { return nil }
+        let icon = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { _ in
+            mark.draw(in: NSRect(x: 0.75, y: -1, width: 15, height: 19))
+            return true
+        }
+        icon.isTemplate = true
+        return icon
     }
 
     @objc func showPanel() { panel.show() }
