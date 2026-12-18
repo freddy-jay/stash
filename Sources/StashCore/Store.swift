@@ -63,7 +63,7 @@ public final class Store {
     }
 
     public func togglePin(_ id: UUID, now: Date = Date()) {
-        guard let i = items.firstIndex(where: { $0.id == id }), !items[i].isPrivate else { return }
+        guard let i = items.firstIndex(where: { $0.id == id }), items[i].allows(.pin) else { return }
         items[i].pinned.toggle()
         if items[i].pinned {
             items[i].expiresAt = nil // a pinned secret is kept on purpose
@@ -76,7 +76,7 @@ public final class Store {
     /// Marks a text item private (memory only, hidden in the list) or back to normal.
     /// Remembers the text as a keyed hash, so the same text is hidden when copied again.
     public func togglePrivate(_ id: UUID, now: Date = Date()) {
-        guard let item = items.first(where: { $0.id == id }), item.kind == .text else { return }
+        guard let item = items.first(where: { $0.id == id }), item.allows(.privacy) else { return }
         let hash = privacyHash(item.text ?? "")
         let mark = !item.isPrivate
         if mark { privateHashes.insert(hash) } else { privateHashes.remove(hash) }

@@ -35,7 +35,7 @@ final class PanelModel {
         hoveredID = nil
     }
 
-    func pick(plain: Bool) { if let selected { onPick?(selected, plain) } }
+    func pick(plain: Bool) { if let selected { onPick?(selected, plain && selected.allows(.plainText)) } }
     func togglePin() { if let id = selectedID { store.togglePin(id) } }
     func togglePrivate() { if let id = selectedID { store.togglePrivate(id) } }
 
@@ -264,18 +264,20 @@ struct PanelView: View {
 
     @ViewBuilder
     private func menu(for item: Item) -> some View {
-        Button("Paste") { model.onPick?(item, false) }
-        if item.kind == .text { Button("Paste as Plain Text") { model.onPick?(item, true) } }
-        if !item.isPrivate {
-            Button(item.pinned ? "Unpin" : "Pin") { model.store.togglePin(item.id) }
+        ForEach(item.actions, id: \.key) { action in
+            if action.kind == .delete { Divider() }
+            Button(action.menuTitle) { perform(action.kind, on: item) }
         }
-        if item.kind == .text {
-            Button(item.isPrivate ? "Remove Privacy" : (item.pinned ? "Unpin and Make Private" : "Make Private")) {
-                model.store.togglePrivate(item.id)
-            }
+    }
+
+    private func perform(_ kind: ItemAction.Kind, on item: Item) {
+        switch kind {
+        case .paste: model.onPick?(item, false)
+        case .plainText: model.onPick?(item, true)
+        case .pin: model.store.togglePin(item.id)
+        case .privacy: model.store.togglePrivate(item.id)
+        case .delete: model.selectedID = item.id; model.delete()
         }
-        Divider()
-        Button("Delete") { model.selectedID = item.id; model.delete() }
     }
 
     private var empty: some View {
@@ -453,14 +455,7 @@ struct Footer: View {
         guard let item = model.selected else {
             return model.query.isEmpty ? [] : [("⌘K", "Clear search")]
         }
-        var result: [(key: String, label: String)] = [("↵", "Paste")]
-        if item.kind == .text && (!item.isSecret || item.isPrivate) { result.append(("⌥↵", "Plain text")) }
-        if !item.isPrivate {
-            result.append(("⌘P", item.pinned ? "Unpin" : (item.isSecret ? "Pin to disk" : "Pin")))
-        }
-        if item.kind == .text { result.append(("⌘L", item.isPrivate ? "Unmark" : "Private")) }
-        result.append(("⌘⌫", "Delete"))
-        return result
+        return item.actions.map { ($0.key, $0.label) }
     }
 
     private func keycap(_ label: String) -> some View {
