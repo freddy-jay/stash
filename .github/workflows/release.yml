@@ -148,7 +148,7 @@ jobs:
             desc "Local clipboard history with private clips"
             homepage "https://github.com/$GITHUB_REPOSITORY"
 
-            depends_on macos: ">= :sonoma"
+            depends_on macos: :sonoma
 
             app "Stash.app"
 
