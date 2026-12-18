@@ -4,7 +4,7 @@ import StashCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var store: Store!
-    var watcher: Watcher!
+    var clipboard: Clipboard!
     var panel: PanelController!
     var statusItem: NSStatusItem!
 
@@ -13,8 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .appendingPathComponent("Stash")
         // Optional secret timer: defaults write io.github.freddy-jay.stash secretTTL -int 120
         store = Store(dir: dir, privacyKey: Keychain.privacyKey(), secretTTL: UserDefaults.standard.double(forKey: "secretTTL"))
-        watcher = Watcher(store: store)
-        watcher.start()
+        clipboard = Clipboard(store: store)
+        clipboard.start()
 
         panel = PanelController(store: store)
         panel.model.onPick = { [unowned self] item, plain in paste(item, plain: plain) }
@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Quit Stash", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
 
-        Paster.askForAccessibility()
+        Clipboard.askForAccessibility()
     }
 
     /// 16 pt template image, so the menu bar tints it for light and dark.
@@ -55,11 +55,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func paste(_ item: Item, plain: Bool) {
         panel.hide()
-        watcher.poll() // record a copy made since the last tick, before we overwrite it
-        guard Paster.write(item, store: store, plain: plain) else { return }
-        watcher.skipCurrent()
-        store.bump(item.id)
-        // Give focus a moment to return to the app in front, then send ⌘V.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { Paster.pressCommandV() }
+        clipboard.paste(item, plain: plain)
     }
 }

@@ -119,7 +119,7 @@ final class PanelController {
         }
     }
 
-    /// Closes at once, with no fade: the panel must stop being key before Stash sends ⌘V.
+    /// Closes at once, with no fade: the panel must stop being key before Stash sends ⌘V (see Clipboard.paste).
     func hide() {
         panel.orderOut(nil)
         if let monitor { NSEvent.removeMonitor(monitor) }
