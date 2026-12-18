@@ -30,6 +30,8 @@ brew install --cask freddy-jay/tap/stash
 
 Or download `Stash-<version>.dmg` from [Releases](https://github.com/freddy-jay/stash/releases), open it and drag Stash to Applications. Then open Stash and allow Accessibility access when macOS asks.
 
+To update, run `brew upgrade --cask stash`, or pick Check for Updates in the menu bar to open the latest release.
+
 ## Run locally
 
 You need macOS 14 or later and Xcode or the Swift toolchain. From the project folder, run

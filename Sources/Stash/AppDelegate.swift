@@ -30,6 +30,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Show History (⌘⇧V)", action: #selector(showPanel), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Clear History (keeps pins)", action: #selector(clear), keyEquivalent: "").target = self
         menu.addItem(.separator())
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        menu.addItem(withTitle: "Check for Updates (you have \(version))…", action: #selector(openReleases), keyEquivalent: "")
+            .target = self
         menu.addItem(withTitle: "Quit Stash", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
 
@@ -52,6 +55,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func showPanel() { panel.show() }
     @objc func clear() { store.clearUnpinned() }
+    /// Opens the latest release in the browser. Stash itself never uses the network (SECURITY.md).
+    @objc func openReleases() {
+        NSWorkspace.shared.open(URL(string: "https://github.com/freddy-jay/stash/releases/latest")!)
+    }
 
     func paste(_ item: Item, plain: Bool) {
         panel.hide()
