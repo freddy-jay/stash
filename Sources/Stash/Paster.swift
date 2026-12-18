@@ -3,7 +3,7 @@ import ApplicationServices
 import StashCore
 import os
 
-let log = Logger(subsystem: "local.stash", category: "app")
+let log = Logger(subsystem: "io.github.freddy-jay.stash", category: "app")
 
 enum Paster {
     /// Returns false, and leaves the clipboard as it was, if the item cannot be read.

@@ -22,6 +22,14 @@ Stash lives in the menu bar. It keeps your last 200 unpinned clips on this Mac. 
 
 Right-click a clip for the same actions.
 
+## Install
+
+```sh
+brew install --cask freddy-jay/tap/stash
+```
+
+Or download `Stash-<version>.zip` from [Releases](https://github.com/freddy-jay/stash/releases), unzip it and move Stash to Applications. Open it, then allow Accessibility access when macOS asks.
+
 ## Run locally
 
 You need macOS 14 or later and Xcode or the Swift toolchain. From the project folder, run
@@ -45,7 +53,7 @@ Press <kbd>⌘</kbd> <kbd>L</kbd> to mark any text clip private. Stash shows it 
 History lives in <code>~/Library/Application Support/Stash/</code>. To expire detected keys after two minutes, run the command below and relaunch Stash. Use <code>0</code> to turn expiry off.
 
 ```sh
-defaults write local.stash secretTTL -int 120
+defaults write io.github.freddy-jay.stash secretTTL -int 120
 ```
 
 </details>
@@ -58,8 +66,10 @@ Run <code>swift test</code> for the history tests. The app uses SwiftUI and AppK
 The <code>ignoredApps</code> preference replaces the default list. Include every bundle ID you want to ignore, then relaunch.
 
 ```sh
-defaults write local.stash ignoredApps -array com.1password.1password com.agilebits.onepassword7 com.bitwarden.desktop com.apple.keychainaccess com.apple.Passwords
+defaults write io.github.freddy-jay.stash ignoredApps -array com.1password.1password com.agilebits.onepassword7 com.bitwarden.desktop com.apple.keychainaccess com.apple.Passwords
 ```
+
+To release, push a version tag such as `v1.0.0`. The [release workflow](.github/workflows/release.yml) builds a universal app, signs and notarizes it, publishes it on the Releases page and updates the cask in `freddy-jay/homebrew-tap`. The secrets it needs are listed at the top of that file.
 
 Not done yet: paste stack, text transforms, launch at login, iCloud sync, a settings window.
 

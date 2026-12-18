@@ -9,7 +9,7 @@ enum Keychain {
     static func privacyKey() -> SymmetricKey {
         let item: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "local.stash",
+            kSecAttrService as String: "io.github.freddy-jay.stash",
             kSecAttrAccount as String: "privacy-key",
         ]
         var read = item

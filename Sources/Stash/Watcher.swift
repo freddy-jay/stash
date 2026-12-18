@@ -17,7 +17,7 @@ final class Watcher {
     ]
 
     /// Apps to never record. Edit with:
-    /// defaults write local.stash ignoredApps -array com.1password.1password ...
+    /// defaults write io.github.freddy-jay.stash ignoredApps -array com.1password.1password ...
     static let defaultIgnored = [
         "com.1password.1password",
         "com.agilebits.onepassword7",

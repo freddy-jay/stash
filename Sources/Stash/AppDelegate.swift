@@ -11,7 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ note: Notification) {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Stash")
-        // Optional secret timer: defaults write local.stash secretTTL -int 120
+        // Optional secret timer: defaults write io.github.freddy-jay.stash secretTTL -int 120
         store = Store(dir: dir, privacyKey: Keychain.privacyKey(), secretTTL: UserDefaults.standard.double(forKey: "secretTTL"))
         watcher = Watcher(store: store)
         watcher.start()
