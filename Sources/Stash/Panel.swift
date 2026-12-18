@@ -88,6 +88,9 @@ final class PanelController {
         content.frame = background.bounds
         content.autoresizingMask = [.width, .height]
         background.addSubview(content)
+        let edges = ResizeEdges(frame: background.bounds)
+        edges.autoresizingMask = [.width, .height]
+        background.addSubview(edges)
         panel.contentView = background
 
         NotificationCenter.default.addObserver(
@@ -533,6 +536,98 @@ struct AppIcon: View {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)?
             .deletingPathExtension().lastPathComponent ?? id
     }
+}
+
+/// Wide, invisible resize zones along the panel's edges and corners. A borderless window's own
+/// resize zone is only a few points wide, too thin to hit. Clicks anywhere else go to the content.
+final class ResizeEdges: NSView {
+    struct Edges: OptionSet {
+        let rawValue: Int
+        static let left = Edges(rawValue: 1), right = Edges(rawValue: 2)
+        static let bottom = Edges(rawValue: 4), top = Edges(rawValue: 8)
+    }
+
+    private let edge: CGFloat = 8
+    private let corner: CGFloat = 20
+    private var start: (frame: NSRect, mouse: NSPoint, edges: Edges)?
+
+    private func edges(at p: NSPoint) -> Edges {
+        let w = bounds.width, h = bounds.height
+        let cornerX = p.x < corner || p.x > w - corner
+        let cornerY = p.y < corner || p.y > h - corner
+        var result: Edges = []
+        if p.x < edge || (cornerY && p.x < corner) { result.insert(.left) }
+        if p.x > w - edge || (cornerY && p.x > w - corner) { result.insert(.right) }
+        if p.y < edge || (cornerX && p.y < corner) { result.insert(.bottom) }
+        if p.y > h - edge || (cornerX && p.y > h - corner) { result.insert(.top) }
+        return result
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        edges(at: convert(point, from: superview)).isEmpty ? nil : self
+    }
+
+    override func resetCursorRects() {
+        let w = bounds.width, h = bounds.height
+        let zones: [(NSRect, Edges)] = [
+            (NSRect(x: 0, y: corner, width: edge, height: h - 2 * corner), .left),
+            (NSRect(x: w - edge, y: corner, width: edge, height: h - 2 * corner), .right),
+            (NSRect(x: corner, y: 0, width: w - 2 * corner, height: edge), .bottom),
+            (NSRect(x: corner, y: h - edge, width: w - 2 * corner, height: edge), .top),
+            (NSRect(x: 0, y: 0, width: corner, height: corner), [.left, .bottom]),
+            (NSRect(x: w - corner, y: 0, width: corner, height: corner), [.right, .bottom]),
+            (NSRect(x: 0, y: h - corner, width: corner, height: corner), [.left, .top]),
+            (NSRect(x: w - corner, y: h - corner, width: corner, height: corner), [.right, .top]),
+        ]
+        for (rect, edges) in zones { if let cursor = Self.cursor(for: edges) { addCursorRect(rect, cursor: cursor) } }
+    }
+
+    private static func cursor(for edges: Edges) -> NSCursor? {
+        if #available(macOS 15, *) {
+            let position: NSCursor.FrameResizePosition
+            switch edges {
+            case .left: position = .left
+            case .right: position = .right
+            case .top: position = .top
+            case .bottom: position = .bottom
+            case [.left, .top]: position = .topLeft
+            case [.right, .top]: position = .topRight
+            case [.left, .bottom]: position = .bottomLeft
+            default: position = .bottomRight
+            }
+            return .frameResize(position: position, directions: .all)
+        }
+        if edges == .left || edges == .right { return .resizeLeftRight }
+        if edges == .top || edges == .bottom { return .resizeUpDown }
+        return nil // macOS 14 has no public diagonal cursor
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let window else { return }
+        start = (window.frame, NSEvent.mouseLocation, edges(at: convert(event.locationInWindow, from: nil)))
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let window, let start else { return }
+        let dx = NSEvent.mouseLocation.x - start.mouse.x
+        let dy = NSEvent.mouseLocation.y - start.mouse.y
+        let old = start.frame
+        var frame = old
+        if start.edges.contains(.right) { frame.size.width = max(window.minSize.width, old.width + dx) }
+        if start.edges.contains(.left) {
+            frame.size.width = max(window.minSize.width, old.width - dx)
+            frame.origin.x = old.maxX - frame.width
+        }
+        if start.edges.contains(.top) { frame.size.height = max(window.minSize.height, old.height + dy) }
+        if start.edges.contains(.bottom) {
+            frame.size.height = max(window.minSize.height, old.height - dy)
+            frame.origin.y = old.maxY - frame.height
+        }
+        window.setFrame(frame, display: true)
+        window.invalidateShadow()
+    }
+
+    override func mouseUp(with event: NSEvent) { start = nil }
 }
 
 /// Drags the window. SwiftUI views take the mouse first, so the panel background alone cannot.
