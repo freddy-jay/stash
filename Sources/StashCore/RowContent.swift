@@ -27,7 +27,7 @@ extension Item {
     public var content: RowContent {
         if kind == .image { return RowContent(kind: .image, title: "PNG image", detail: "") }
         let head = String((text ?? "").prefix(2000)) // rows show two lines at most
-        if isPrivate { return RowContent(kind: .private, title: Self.privateMask(head), detail: "") }
+        if isPrivate { return RowContent(kind: .private, title: Self.privateMask(text ?? ""), detail: "") }
         if isSecret {
             // Mask before cutting, so a key cut in half is still hidden.
             let masked = Secrets.masked(head).split(whereSeparator: \.isNewline).joined(separator: " ")
@@ -70,8 +70,14 @@ extension Item {
         return (text ?? "").localizedStandardContains(query)
     }
 
-    /// Shows no character of the text: even one letter helps someone guess a short password.
-    static func privateMask(_ text: String) -> String { "••••••" }
+    /// First 2 and last 2 characters, so the user can tell clips apart. Text under 12 characters
+    /// shows dots only: 4 characters of an 8-character password is half of it.
+    static func privateMask(_ text: String) -> String {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t.count >= 12 else { return "••••••" }
+        let flat = { (s: Substring) in String(s.map { $0.isNewline ? " " : $0 }) }
+        return "\(flat(t.prefix(2)))  ••••••  \(flat(t.suffix(2)))"
+    }
 
     /// "#RGB" or "#RRGGBB" as 0...1 components.
     static func hexColor(_ text: String) -> (Double, Double, Double)? {

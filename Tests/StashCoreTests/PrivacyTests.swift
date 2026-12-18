@@ -110,7 +110,11 @@ final class RowContentTests: XCTestCase {
     func testPrivateMask() {
         var it = item("correct horse battery")
         it.isPrivate = true
-        XCTAssertEqual(it.content, RowContent(kind: .private, title: "••••••", detail: "")) // no character shown
+        XCTAssertEqual(it.content, RowContent(kind: .private, title: "co  ••••••  ry", detail: ""))
+        it.text = "hunter22pw!" // under 12 characters: nothing shown
+        XCTAssertEqual(it.content.title, "••••••")
+        it.text = "hunter22pw!x" // exactly 12
+        XCTAssertEqual(it.content.title, "hu  ••••••  !x")
     }
 
     func testStatus() {
