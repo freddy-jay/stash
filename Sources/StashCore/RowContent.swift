@@ -81,12 +81,13 @@ extension Item {
         return (text ?? "").localizedStandardContains(query)
     }
 
-    /// First 2 and last 2 characters, so the user can tell clips apart. Text under 12 characters
-    /// shows dots only: 4 characters of an 8-character password is half of it.
+    /// A hint so the user can tell clips apart: dots only under 4 characters, the first character
+    /// from 4 to 11, and the first and last 2 from 12 on (4 characters of a short password is most of it).
     static func privateMask(_ text: String) -> String {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard t.count >= 12 else { return "••••••" }
         let flat = { (s: Substring) in String(s.map { $0.isNewline ? " " : $0 }) }
+        if t.count < 4 { return "••••••" } // one character of a very short text gives away too much
+        if t.count < 12 { return "\(flat(t.prefix(1)))  ••••••" }
         return "\(flat(t.prefix(2)))  ••••••  \(flat(t.suffix(2)))"
     }
 
