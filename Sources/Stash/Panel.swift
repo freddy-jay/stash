@@ -249,10 +249,17 @@ struct PanelView: View {
         return ScrollViewReader { proxy in
             ScrollView {
                 TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                    // One ForEach for both sections: with one per section, a LazyVStack kept the
+                    // old row (and its menu) for a clip that moved between them, such as one just pinned.
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        if !pinned.isEmpty { section("Pinned", pinned, now: timeline.date) }
-                        if !pinned.isEmpty && !recent.isEmpty { Spacer().frame(height: 8) }
-                        if !recent.isEmpty { section("Recent", recent, now: timeline.date) }
+                        ForEach(items) { item in
+                            if item.id == pinned.first?.id { header("Pinned") }
+                            if item.id == recent.first?.id {
+                                if !pinned.isEmpty { Spacer().frame(height: 8) }
+                                header("Recent")
+                            }
+                            row(item, now: timeline.date)
+                        }
                     }
                     .padding(.bottom, 8)
                 }
@@ -263,26 +270,26 @@ struct PanelView: View {
         }
     }
 
-    @ViewBuilder
-    private func section(_ title: String, _ items: [Item], now: Date) -> some View {
+    private func header(_ title: String) -> some View {
         Text(title)
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(.secondary)
             .padding(.leading, 16)
             .frame(height: 24)
             .accessibilityAddTraits(.isHeader)
-        ForEach(items) { item in
-            Row(item: item, store: model.store, query: model.query, now: now,
-                selected: item.id == model.selectedID, hovered: item.id == model.hoveredID,
-                onRename: item.id == model.renamingID ? { model.finishRename(item.id, $0) } : nil)
-                .id(item.id)
-                .padding(.horizontal, 8)
-                .onHover { inside in
-                    if inside { model.hoveredID = item.id } else if model.hoveredID == item.id { model.hoveredID = nil }
-                }
-                .onTapGesture { if item.id != model.renamingID { model.onPick?(item, false) } }
-                .contextMenu { menu(for: item) }
-        }
+    }
+
+    private func row(_ item: Item, now: Date) -> some View {
+        Row(item: item, store: model.store, query: model.query, now: now,
+            selected: item.id == model.selectedID, hovered: item.id == model.hoveredID,
+            onRename: item.id == model.renamingID ? { model.finishRename(item.id, $0) } : nil)
+            .id(item.id)
+            .padding(.horizontal, 8)
+            .onHover { inside in
+                if inside { model.hoveredID = item.id } else if model.hoveredID == item.id { model.hoveredID = nil }
+            }
+            .onTapGesture { if item.id != model.renamingID { model.onPick?(item, false) } }
+            .contextMenu { menu(for: item) }
     }
 
     @ViewBuilder
@@ -461,8 +468,6 @@ struct RenameField: View {
     @State private var text: String
     @FocusState private var focused: Bool
 
-    /// Sets the current name here, not in onAppear next to the focus change: that text change
-    /// was the one thing a second rename did that a first one (empty name) did not.
     init(initial: String, done: @escaping (String?) -> Void) {
         self.done = done
         _text = State(initialValue: initial)
