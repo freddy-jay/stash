@@ -6,7 +6,8 @@ import SwiftUI
 @Observable
 final class PanelModel {
     let store: Store
-    var query = "" { didSet { selectFirst() } }
+    /// The search field writes its text back on focus changes, so only a real change resets the selection.
+    var query = "" { didSet { if query != oldValue { selectFirst() } } }
     var selectedID: UUID?
     var hoveredID: UUID?
     /// The pinned item whose name field is open.
@@ -297,6 +298,20 @@ struct PanelView: View {
         ForEach(item.actions, id: \.key) { action in
             if action.kind == .delete { Divider() }
             Button(action.menuTitle) { perform(action.kind, on: item) }
+                .keyboardShortcut(Self.shortcut(action.key)) // shown in the menu; PanelController.handle owns the keys
+        }
+    }
+
+    /// "⌘P", "⌥↵", "⌘⌫" as a shortcut the menu can show.
+    static func shortcut(_ key: String) -> KeyboardShortcut? {
+        var mods: EventModifiers = []
+        var rest = Substring(key)
+        if rest.first == "⌘" { mods.insert(.command); rest = rest.dropFirst() }
+        if rest.first == "⌥" { mods.insert(.option); rest = rest.dropFirst() }
+        switch rest {
+        case "↵": return KeyboardShortcut(.return, modifiers: mods)
+        case "⌫": return KeyboardShortcut(.delete, modifiers: mods)
+        default: return rest.count == 1 ? KeyboardShortcut(KeyEquivalent(Character(rest.lowercased())), modifiers: mods) : nil
         }
     }
 
@@ -515,9 +530,9 @@ struct Footer: View {
         guard let item = model.selected else {
             return model.query.isEmpty ? [] : [("⌘K", "Clear search")]
         }
-        // Rename is left out: six actions do not fit the footer at the panel's smallest width.
-        // Its ⌘R shortcut still works and the right-click menu still shows it.
-        return item.actions.filter { $0.kind != .rename }.map { ($0.key, $0.label) }
+        // Six actions do not fit at the panel's smallest width. A pinned clip shows Rename and
+        // leaves out Private, which also unpins it; the right-click menu still lists both.
+        return item.actions.filter { $0.kind != (item.pinned ? .privacy : .rename) }.map { ($0.key, $0.label) }
     }
 
     private func keycap(_ label: String) -> some View {
