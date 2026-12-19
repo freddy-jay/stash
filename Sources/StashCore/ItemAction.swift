@@ -6,7 +6,7 @@ public struct ItemAction: Equatable {
     public enum Kind: Equatable { case paste, plainText, pin, rename, privacy, delete }
 
     public let kind: Kind
-    /// Shortcut, as shown on a keycap. Empty for a menu-only action, which the footer leaves out.
+    /// Shortcut, as shown on a keycap.
     public let key: String
     /// Short label for the footer.
     public let label: String
@@ -27,7 +27,7 @@ extension Item {
             result.append(ItemAction(kind: .pin, key: "⌘P", label: label, menuTitle: pinned ? "Unpin" : label))
         }
         if pinned {
-            result.append(ItemAction(kind: .rename, key: "", label: "Rename", menuTitle: "Rename…"))
+            result.append(ItemAction(kind: .rename, key: "⌘R", label: "Rename", menuTitle: "Rename…"))
         }
         if kind == .text {
             let menu = isPrivate ? "Remove Privacy" : (pinned ? "Unpin and Make Private" : "Make Private")

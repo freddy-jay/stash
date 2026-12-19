@@ -16,6 +16,7 @@ Stash lives in the menu bar and keeps your last 200 unpinned clips on this Mac. 
 | <kbd>⌥</kbd> <kbd>Return</kbd> | Paste as plain text |
 | <kbd>⌘</kbd> <kbd>P</kbd> | Pin or unpin |
 | <kbd>⌘</kbd> <kbd>L</kbd> | Mark private, or unmark |
+| <kbd>⌘</kbd> <kbd>R</kbd> | Rename a pinned clip |
 | <kbd>⌘</kbd> <kbd>⌫</kbd> | Delete the selected clip |
 | <kbd>⌘</kbd> <kbd>K</kbd> | Clear the search |
 | <kbd>Esc</kbd> | Close without pasting |

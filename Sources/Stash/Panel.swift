@@ -40,6 +40,7 @@ final class PanelModel {
     func pick(plain: Bool) { if let selected { onPick?(selected, plain && selected.allows(.plainText)) } }
     func togglePin() { if let id = selectedID { store.togglePin(id) } }
     func togglePrivate() { if let id = selectedID { store.togglePrivate(id) } }
+    func startRename() { if let selected, selected.allows(.rename) { renamingID = selected.id } }
 
     /// Saves the name, or closes the field with no change when `title` is nil.
     /// Acts only for the open field, so a field that closes late cannot touch another item's.
@@ -152,6 +153,7 @@ final class PanelController {
         case (36, let m): model.pick(plain: m.contains(.option)) // ↵, ⌥↵
         case (35, .command): model.togglePin()           // ⌘P
         case (37, .command): model.togglePrivate()       // ⌘L
+        case (15, .command): model.startRename()         // ⌘R
         case (40, .command): model.query = ""            // ⌘K
         case (51, .command): model.delete()              // ⌘⌫
         default: return event
@@ -296,7 +298,7 @@ struct PanelView: View {
         case .paste: model.onPick?(item, false)
         case .plainText: model.onPick?(item, true)
         case .pin: model.store.togglePin(item.id)
-        case .rename: model.selectedID = item.id; model.renamingID = item.id
+        case .rename: model.selectedID = item.id; model.startRename()
         case .privacy: model.store.togglePrivate(item.id)
         case .delete: model.selectedID = item.id; model.delete()
         }
@@ -455,17 +457,23 @@ struct Row: View {
 
 /// Name field for a pinned item. ↵ saves, esc or a click elsewhere closes it with no change.
 struct RenameField: View {
-    let initial: String
     let done: (String?) -> Void
-    @State private var text = ""
+    @State private var text: String
     @FocusState private var focused: Bool
+
+    /// Sets the current name here, not in onAppear next to the focus change: that text change
+    /// was the one thing a second rename did that a first one (empty name) did not.
+    init(initial: String, done: @escaping (String?) -> Void) {
+        self.done = done
+        _text = State(initialValue: initial)
+    }
 
     var body: some View {
         TextField("Name", text: $text)
             .textFieldStyle(.plain)
             .font(.system(size: 13, weight: .medium))
             .focused($focused)
-            .onAppear { text = initial; focused = true }
+            .onAppear { focused = true }
             .onSubmit { done(text) }
             .onChange(of: focused) { if !focused { done(nil) } }
     }
@@ -502,7 +510,9 @@ struct Footer: View {
         guard let item = model.selected else {
             return model.query.isEmpty ? [] : [("⌘K", "Clear search")]
         }
-        return item.actions.filter { !$0.key.isEmpty }.map { ($0.key, $0.label) } // no key: menu only
+        // Rename is left out: six actions do not fit the footer at the panel's smallest width.
+        // Its ⌘R shortcut still works and the right-click menu still shows it.
+        return item.actions.filter { $0.kind != .rename }.map { ($0.key, $0.label) }
     }
 
     private func keycap(_ label: String) -> some View {
