@@ -224,9 +224,19 @@ struct PanelView: View {
             RoundedRectangle(cornerRadius: 20)
                 .strokeBorder(contrast == .increased ? Color.primary : Color.primary.opacity(scheme == .dark ? 0.30 : 0.18),
                               lineWidth: contrast == .increased ? 1.5 : 0.5))
-        .onAppear { searchFocused = true }
-        .onChange(of: model.shown) { searchFocused = true }
-        .onChange(of: model.renamingID) { if model.renamingID == nil { searchFocused = true } }
+        .onAppear { focusSearch() }
+        .onChange(of: model.shown) { focusSearch() }
+        .onChange(of: model.renamingID) {
+            if model.renamingID == nil { focusSearch() } else { searchFocused = false } // the name field takes it
+        }
+    }
+
+    /// Sets focus on the next turn of the run loop, once the panel is key. Clears it first:
+    /// setting `true` when SwiftUI already thinks it is true does nothing, even if the field
+    /// lost first responder in the meantime (as after a Touch ID sheet).
+    private func focusSearch() {
+        searchFocused = false
+        DispatchQueue.main.async { searchFocused = true }
     }
 
     private func header(count: Int) -> some View {
@@ -506,7 +516,7 @@ struct RenameField: View {
             .textFieldStyle(.plain)
             .font(.system(size: 13, weight: .medium))
             .focused($focused)
-            .onAppear { focused = true }
+            .onAppear { DispatchQueue.main.async { focused = true } } // once the field is in the window
             .onSubmit { done(text) }
             .onChange(of: focused) { if !focused { done(nil) } }
     }
