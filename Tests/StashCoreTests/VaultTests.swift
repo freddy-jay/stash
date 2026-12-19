@@ -75,7 +75,7 @@ final class VaultTests: XCTestCase {
 
     func testLockedKeychainKeepsPinsUntilTheKeyComesBack() throws {
         let id = privatePin(makeStore(vault: vault))
-        let before = try Data(contentsOf: dir.appendingPathComponent("history.json"))
+        let before = try Data(contentsOf: dir.appendingPathComponent("vault.json"))
         let locked = makeStore(vault: nil)
         XCTAssertTrue(locked.items[0].isLocked)
         XCTAssertEqual(locked.items[0].content.title, "••••••")
@@ -84,12 +84,43 @@ final class VaultTests: XCTestCase {
         locked.togglePrivate(id) // nor unmark it
         XCTAssertTrue(locked.items[0].pinned && locked.items[0].isPrivate)
         locked.addText("something else") // a save must keep the sealed pin as it was
-        let after = try JSONDecoder().decode([Item].self, from: Data(contentsOf: dir.appendingPathComponent("history.json")))
+        let after = try JSONDecoder().decode([Item].self, from: Data(contentsOf: dir.appendingPathComponent("vault.json")))
         let old = try JSONDecoder().decode([Item].self, from: before)
         XCTAssertEqual(after.first { $0.id == id }?.sealed, old[0].sealed)
         locked.setVaultKey(vault)
         XCTAssertEqual(locked.items.first { $0.id == id }?.content.title, "co  ••••••  le")
         XCTAssertEqual(locked.reveal(id)?.text, secret)
+    }
+
+    /// A Stash from before private pins rewrites history.json without the `sealed` field.
+    /// Private pins live in vault.json, which it never opens, so they survive it.
+    func testOlderStashRewritingHistoryKeepsPrivatePins() throws {
+        let store = makeStore(vault: vault)
+        let id = privatePin(store)
+        store.addText("plain")
+        let historyURL = dir.appendingPathComponent("history.json")
+        let history = try JSONDecoder().decode([Item].self, from: Data(contentsOf: historyURL))
+        XCTAssertEqual(history.map(\.text), ["plain"], "history.json holds no private pin")
+        try JSONEncoder().encode(history).write(to: historyURL) // what an older build saves
+        let again = makeStore(vault: vault)
+        XCTAssertEqual(again.items.map(\.id).first, store.items[0].id)
+        XCTAssertEqual(again.reveal(id)?.text, secret)
+        XCTAssertEqual(again.items.count, 2)
+    }
+
+    func testPinsSealedIntoHistoryByAnEarlierBuildMoveToTheVault() throws {
+        let store = makeStore(vault: vault)
+        let id = privatePin(store)
+        let vaultURL = dir.appendingPathComponent("vault.json")
+        let historyURL = dir.appendingPathComponent("history.json")
+        try FileManager.default.moveItem(at: vaultURL, to: historyURL.appendingPathExtension("tmp"))
+        try FileManager.default.removeItem(at: historyURL)
+        try FileManager.default.moveItem(at: historyURL.appendingPathExtension("tmp"), to: historyURL)
+        let again = makeStore(vault: vault)
+        XCTAssertEqual(again.reveal(id)?.text, secret)
+        again.addText("plain") // any save
+        XCTAssertFalse(try String(contentsOf: historyURL, encoding: .utf8).contains("sealed"))
+        XCTAssertEqual(makeStore(vault: vault).reveal(id)?.text, secret)
     }
 
     func testAnotherVaultKeyCannotOpenIt() {

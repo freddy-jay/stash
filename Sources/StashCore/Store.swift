@@ -2,7 +2,8 @@ import CryptoKit
 import Foundation
 import Observation
 
-/// Clipboard history. Newest first. Persists to `dir/history.json` and `dir/images/`.
+/// Clipboard history. Newest first. Persists to `dir/history.json` and `dir/images/`, and
+/// private pins, sealed, to `dir/vault.json`.
 @Observable
 public final class Store {
     public private(set) var items: [Item] = []
@@ -21,6 +22,10 @@ public final class Store {
     var file: URL { dir.appendingPathComponent("history.json") }
     var imagesDir: URL { dir.appendingPathComponent("images") }
     var privateFile: URL { dir.appendingPathComponent("private.json") }
+    /// Private pins, apart from `history.json`: a Stash from before private pins does not
+    /// know the `sealed` field and would drop it when it saves history, but it never opens
+    /// this file.
+    var vaultFile: URL { dir.appendingPathComponent("vault.json") }
 
     /// `privacyKey` must stay the same across launches for the private list to work, and
     /// `vaultKey` for private pins to open after a restart.
@@ -39,6 +44,12 @@ public final class Store {
         if let data = try? Data(contentsOf: file),
            let saved = try? JSONDecoder().decode([Item].self, from: data) {
             items = saved
+        }
+        if let data = try? Data(contentsOf: vaultFile),
+           let sealed = try? JSONDecoder().decode([Item].self, from: data) {
+            let known = Set(items.map(\.id))
+            items += sealed.filter { $0.sealed != nil && !known.contains($0.id) }
+            items.sort { $0.date > $1.date } // the stable order of one list, newest first
         }
         for i in items.indices {
             guard let sealed = items[i].sealed else { continue }
@@ -271,7 +282,9 @@ public final class Store {
             }
         }
         let keep = items.filter { !$0.memoryOnly } // unpinned private items and secrets never touch disk
-        guard let data = try? JSONEncoder().encode(keep) else { return }
-        try? data.write(to: file, options: .atomic)
+        guard let history = try? JSONEncoder().encode(keep.filter { $0.sealed == nil }),
+              let vault = try? JSONEncoder().encode(keep.filter { $0.sealed != nil }) else { return }
+        try? history.write(to: file, options: .atomic)
+        try? vault.write(to: vaultFile, options: .atomic)
     }
 }
