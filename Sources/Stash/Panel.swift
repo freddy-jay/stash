@@ -39,8 +39,21 @@ final class PanelModel {
     }
 
     func pick(plain: Bool) { if let selected { onPick?(selected, plain && selected.allows(.plainText)) } }
-    func togglePin() { if let id = selectedID { store.togglePin(id) } }
-    func togglePrivate() { if let id = selectedID { store.togglePrivate(id) } }
+    /// Unpinning a private pin opens it, so it asks for Touch ID first.
+    func togglePin(_ item: Item? = nil) {
+        guard let item = item ?? selected else { return }
+        whenUnlocked(item, reason: "unpin a private clip") { [store] in store.togglePin(item.id) }
+    }
+
+    /// Removing privacy from a private pin opens it, so it asks for Touch ID first.
+    func togglePrivate(_ item: Item? = nil) {
+        guard let item = item ?? selected else { return }
+        whenUnlocked(item, reason: "remove privacy from a pinned clip") { [store] in store.togglePrivate(item.id) }
+    }
+
+    private func whenUnlocked(_ item: Item, reason: String, _ action: @escaping () -> Void) {
+        if item.isLocked { Unlock.run(reason: reason, action) } else { action() }
+    }
     func startRename() { if let selected, selected.allows(.rename) { renamingID = selected.id } }
 
     /// Saves the name, or closes the field with no change when `title` is nil.
@@ -319,9 +332,9 @@ struct PanelView: View {
         switch kind {
         case .paste: model.onPick?(item, false)
         case .plainText: model.onPick?(item, true)
-        case .pin: model.store.togglePin(item.id)
+        case .pin: model.togglePin(item)
         case .rename: model.selectedID = item.id; model.startRename()
-        case .privacy: model.store.togglePrivate(item.id)
+        case .privacy: model.togglePrivate(item)
         case .delete: model.selectedID = item.id; model.delete()
         }
     }
@@ -531,7 +544,7 @@ struct Footer: View {
             return model.query.isEmpty ? [] : [("⌘K", "Clear search")]
         }
         // Six actions do not fit at the panel's smallest width. A pinned clip shows Rename and
-        // leaves out Private, which also unpins it; the right-click menu still lists both.
+        // leaves out Private; the right-click menu still lists both.
         return item.actions.filter { $0.kind != (item.pinned ? .privacy : .rename) }.map { ($0.key, $0.label) }
     }
 

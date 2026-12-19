@@ -33,7 +33,7 @@ final class PrivacyTests: XCTestCase {
         store.togglePrivate(id)
         XCTAssertTrue(store.items[0].isPrivate)
         XCTAssertFalse(store.items[0].pinned)
-        store.togglePin(id) // private items cannot be pinned
+        store.togglePin(id) // no vault key: a private clip cannot be pinned
         XCTAssertFalse(store.items[0].pinned)
         XCTAssertEqual(Store(dir: dir, privacyKey: key).items.count, 0)
         let raw = try? String(contentsOf: dir.appendingPathComponent("private.json"), encoding: .utf8)
@@ -129,6 +129,9 @@ final class RowContentTests: XCTestCase {
         var p = item("diary")
         p.isPrivate = true
         XCTAssertEqual(p.status(now: now), "Private · In memory until quit")
+        p.sealed = Item.Sealed(body: Data(), hint: Data(), hash: "")
+        p.pinned = true
+        XCTAssertEqual(p.status(now: now), "Private · Encrypted, Touch ID to paste")
         XCTAssertNil(item("hello").status(now: now))
     }
 

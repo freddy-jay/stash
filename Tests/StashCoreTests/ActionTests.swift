@@ -16,7 +16,7 @@ final class ActionTests: XCTestCase {
         XCTAssertEqual(labels(item("hello")), ["↵ Paste", "⌥↵ Plain text", "⌘P Pin", "⌘L Private", "⌘⌫ Delete"])
         XCTAssertEqual(labels(item("hello", pinned: true)), ["↵ Paste", "⌥↵ Plain text", "⌘P Unpin", "⌘R Rename", "⌘L Private", "⌘⌫ Delete"])
         XCTAssertFalse(item("hello").allows(.rename)) // only pinned clips get a name
-        XCTAssertEqual(item("hello", pinned: true).actions.first { $0.kind == .privacy }?.menuTitle, "Unpin and Make Private")
+        XCTAssertEqual(item("hello", pinned: true).actions.first { $0.kind == .privacy }?.menuTitle, "Make Private")
     }
 
     func testSecret() {
@@ -28,8 +28,11 @@ final class ActionTests: XCTestCase {
 
     func testPrivate() {
         let it = item("my diary", isPrivate: true)
-        XCTAssertEqual(labels(it), ["↵ Paste", "⌥↵ Plain text", "⌘L Unmark", "⌘⌫ Delete"])
-        XCTAssertFalse(it.allows(.pin))
+        XCTAssertEqual(labels(it), ["↵ Paste", "⌥↵ Plain text", "⌘P Pin", "⌘L Unmark", "⌘⌫ Delete"])
+        XCTAssertEqual(labels(item("my diary", pinned: true, isPrivate: true)),
+                       ["↵ Paste", "⌥↵ Plain text", "⌘P Unpin", "⌘R Rename", "⌘L Unmark", "⌘⌫ Delete"])
+        // A private key is pinned encrypted, so the menu does not warn that it goes to disk.
+        XCTAssertEqual(item("sk-ant-api03-abcdefghijklmnopqrstuvwxyz", isPrivate: true).actions.first { $0.kind == .pin }?.label, "Pin")
         XCTAssertEqual(it.actions.first { $0.kind == .privacy }?.menuTitle, "Remove Privacy")
     }
 

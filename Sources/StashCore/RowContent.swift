@@ -37,7 +37,7 @@ extension Item {
     private var clipContent: RowContent {
         if kind == .image { return RowContent(kind: .image, title: "PNG image", detail: "") }
         let head = String((text ?? "").prefix(2000)) // rows show two lines at most
-        if isPrivate { return RowContent(kind: .private, title: Self.privateMask(text ?? ""), detail: "") }
+        if isPrivate { return RowContent(kind: .private, title: sealedMask ?? Self.privateMask(text ?? ""), detail: "") }
         if isSecret {
             // Mask before cutting, so a key cut in half is still hidden.
             let masked = Secrets.masked(head).split(whereSeparator: \.isNewline).joined(separator: " ")
@@ -62,7 +62,9 @@ extension Item {
     public func status(now: Date = Date()) -> String? {
         guard isPrivate || isSecret else { return nil }
         var status = "In memory until quit"
-        if pinned {
+        if isLocked {
+            status = "Encrypted, Touch ID to paste"
+        } else if pinned {
             status = "Saved on this Mac"
         } else if let expiresAt {
             status = "Hides in \(max(1, Int((expiresAt.timeIntervalSince(now) / 60).rounded(.up)))) min"
@@ -72,8 +74,8 @@ extension Item {
 
     /// Search that never looks inside private items or unmasked keys.
     public func matches(_ query: String) -> Bool {
+        if title?.localizedStandardContains(query) == true { return true } // a name the user gave
         if isPrivate { return query.count >= 2 && "private".hasPrefix(query.lowercased()) }
-        if title?.localizedStandardContains(query) == true { return true }
         if kind == .image || isSecret {
             let c = content
             return c.title.localizedStandardContains(query) || c.detail.localizedStandardContains(query)

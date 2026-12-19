@@ -53,6 +53,8 @@ Stash masks detected keys and keeps them in memory until quit. Detection can mis
 
 Press <kbd>⌘</kbd> <kbd>L</kbd> to mark any text clip private. Stash shows it as `••••••`, with its first and last 2 characters around the dots when it has 12 characters or more, keeps it in memory only, and hides its text from search (search for "private" to find it). Stash also remembers a keyed hash of the text, so the same text is private when you copy it again, even after a restart. The text itself is never saved. The hashes are in `private.json`, and the key for them is in your login keychain. Press <kbd>⌘</kbd> <kbd>L</kbd> again to unmark the clip and forget its hash. Deleting a private clip keeps its hash, so the text stays private if you copy it again.
 
+Pin a private clip with <kbd>⌘</kbd> <kbd>P</kbd> to keep it after quitting and restarting. Stash encrypts its text with AES-GCM before it is saved, so `history.json` holds only the encrypted text and your name for the pin, if you gave it one. The key is in your login keychain, apart from the file. Pasting a private pin, unpinning it, or removing its privacy asks for Touch ID, or your login password on a Mac without Touch ID. A pasted private clip is marked concealed, so other clipboard apps that follow [nspasteboard.org](http://nspasteboard.org) skip it.
+
 History lives in <code>~/Library/Application Support/Stash/</code>. To expire detected keys after two minutes, run the command below and relaunch Stash. Use <code>0</code> to turn expiry off.
 
 ```sh
