@@ -24,10 +24,13 @@ public struct RowContent: Equatable {
 }
 
 extension Item {
-    /// The row, with the user's title in place of the clip's own first line.
+    /// The row. A named clip shows the name, then the clip itself on one line.
     public var content: RowContent {
         var c = clipContent
-        if let title { c.title = title }
+        if let title {
+            c.detail = c.kind == .link ? c.title + c.detail : c.title // a link: host, path and query
+            c.title = title
+        }
         return c
     }
 

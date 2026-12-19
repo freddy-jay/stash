@@ -370,6 +370,7 @@ struct Row: View {
     }
 
     static func isShort(_ content: RowContent) -> Bool {
+        guard content.detail.isEmpty else { return false } // a named clip shows its text below
         if case .color = content.kind { return true }
         return content.kind == .text
     }

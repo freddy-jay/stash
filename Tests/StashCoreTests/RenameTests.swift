@@ -27,11 +27,24 @@ final class RenameTests: XCTestCase {
         let id = pinned("ssh deploy@10.0.0.1\nsecond line", in: store)
         store.rename(id, to: "  Deploy box  ")
         XCTAssertEqual(store.items[0].content.title, "Deploy box")
-        XCTAssertEqual(store.items[0].content.detail, "second line") // detail and kind stay
+        XCTAssertEqual(store.items[0].content.detail, "ssh deploy@10.0.0.1") // the clip's first line
         XCTAssertEqual(store.items[0].content.kind, .lines)
         XCTAssertEqual(Store(dir: dir, privacyKey: key).items[0].title, "Deploy box")
         store.rename(id, to: " ")
         XCTAssertNil(store.items[0].title) // blank removes the name
+    }
+
+    func testNamedClipStillShowsItsText() {
+        let store = Store(dir: dir, privacyKey: key)
+        let link = pinned("https://example.com/sitemap.xml?page=2", in: store)
+        store.rename(link, to: "Sitemap")
+        XCTAssertEqual(store.items[0].content, RowContent(kind: .link, title: "Sitemap", detail: "example.com/sitemap.xml?page=2"))
+        let text = pinned("hello", in: store)
+        store.rename(text, to: "Greeting")
+        XCTAssertEqual(store.items[0].content, RowContent(kind: .text, title: "Greeting", detail: "hello"))
+        let secret = pinned("sk-ant-api03-abcdefghijklmnopqrstuvwxyz", in: store)
+        store.rename(secret, to: "API key")
+        XCTAssertFalse(store.items[0].content.detail.contains("abcdefghij")) // still masked
     }
 
     func testOnlyPinnedCanBeRenamed() {
