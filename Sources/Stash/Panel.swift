@@ -9,6 +9,8 @@ final class PanelModel {
     var query = "" { didSet { selectFirst() } }
     var selectedID: UUID?
     var hoveredID: UUID?
+    /// The pinned item whose name field is open.
+    var renamingID: UUID?
     var shown = 0 // bumped on each show, to refocus the search field
     var onPick: ((Item, _ plain: Bool) -> Void)?
 
@@ -38,6 +40,14 @@ final class PanelModel {
     func pick(plain: Bool) { if let selected { onPick?(selected, plain && selected.allows(.plainText)) } }
     func togglePin() { if let id = selectedID { store.togglePin(id) } }
     func togglePrivate() { if let id = selectedID { store.togglePrivate(id) } }
+
+    /// Saves the name, or closes the field with no change when `title` is nil.
+    /// Acts only for the open field, so a field that closes late cannot touch another item's.
+    func finishRename(_ id: UUID, _ title: String?) {
+        guard id == renamingID else { return }
+        if let title { store.rename(id, to: title) }
+        renamingID = nil
+    }
 
     func delete() {
         let items = visible
@@ -104,6 +114,7 @@ final class PanelController {
         model.query = ""
         model.selectFirst()
         model.hoveredID = nil
+        model.renamingID = nil
         model.shown += 1
         centerOnScreen()
         panel.alphaValue = 0
@@ -121,6 +132,7 @@ final class PanelController {
 
     /// Closes at once, with no fade: the panel must stop being key before Stash sends ⌘V (see Clipboard.paste).
     func hide() {
+        model.renamingID = nil
         panel.orderOut(nil)
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
@@ -128,6 +140,10 @@ final class PanelController {
 
     /// Returns nil when the key was handled here, so the search field does not see it.
     private func handle(_ event: NSEvent) -> NSEvent? {
+        if model.renamingID != nil {
+            if event.keyCode == 53, let id = model.renamingID { model.finishRename(id, nil); return nil } // esc closes the name field only
+            return event // ↵ and all other keys go to the name field
+        }
         let mods = event.modifierFlags.intersection([.command, .option, .control, .shift]) // ignore Caps Lock, fn
         switch (event.keyCode, mods) {
         case (126, _): model.move(-1)                    // ↑
@@ -194,6 +210,7 @@ struct PanelView: View {
                               lineWidth: contrast == .increased ? 1.5 : 0.5))
         .onAppear { searchFocused = true }
         .onChange(of: model.shown) { searchFocused = true }
+        .onChange(of: model.renamingID) { if model.renamingID == nil { searchFocused = true } }
     }
 
     private func header(count: Int) -> some View {
@@ -254,13 +271,14 @@ struct PanelView: View {
             .accessibilityAddTraits(.isHeader)
         ForEach(items) { item in
             Row(item: item, store: model.store, query: model.query, now: now,
-                selected: item.id == model.selectedID, hovered: item.id == model.hoveredID)
+                selected: item.id == model.selectedID, hovered: item.id == model.hoveredID,
+                onRename: item.id == model.renamingID ? { model.finishRename(item.id, $0) } : nil)
                 .id(item.id)
                 .padding(.horizontal, 8)
                 .onHover { inside in
                     if inside { model.hoveredID = item.id } else if model.hoveredID == item.id { model.hoveredID = nil }
                 }
-                .onTapGesture { model.onPick?(item, false) }
+                .onTapGesture { if item.id != model.renamingID { model.onPick?(item, false) } }
                 .contextMenu { menu(for: item) }
         }
     }
@@ -278,6 +296,7 @@ struct PanelView: View {
         case .paste: model.onPick?(item, false)
         case .plainText: model.onPick?(item, true)
         case .pin: model.store.togglePin(item.id)
+        case .rename: model.selectedID = item.id; model.renamingID = item.id
         case .privacy: model.store.togglePrivate(item.id)
         case .delete: model.selectedID = item.id; model.delete()
         }
@@ -317,6 +336,8 @@ struct Row: View {
     let now: Date
     let selected: Bool
     let hovered: Bool
+    /// Set while the name field is open in place of the title.
+    var onRename: ((String?) -> Void)? = nil
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
@@ -324,7 +345,11 @@ struct Row: View {
         HStack(spacing: 8) {
             leading(content).frame(width: 32, height: 32)
             VStack(alignment: .leading, spacing: 2) {
-                title(content)
+                if let onRename {
+                    RenameField(initial: item.title ?? "", done: onRename)
+                } else {
+                    title(content)
+                }
                 subtitle(content)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -427,6 +452,24 @@ struct Row: View {
     }
 }
 
+/// Name field for a pinned item. ↵ saves, esc or a click elsewhere closes it with no change.
+struct RenameField: View {
+    let initial: String
+    let done: (String?) -> Void
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("Name", text: $text)
+            .textFieldStyle(.plain)
+            .font(.system(size: 13, weight: .medium))
+            .focused($focused)
+            .onAppear { text = initial; focused = true }
+            .onSubmit { done(text) }
+            .onChange(of: focused) { if !focused { done(nil) } }
+    }
+}
+
 struct Footer: View {
     let model: PanelModel
     @Environment(\.colorScheme) private var scheme
@@ -458,7 +501,7 @@ struct Footer: View {
         guard let item = model.selected else {
             return model.query.isEmpty ? [] : [("⌘K", "Clear search")]
         }
-        return item.actions.map { ($0.key, $0.label) }
+        return item.actions.filter { !$0.key.isEmpty }.map { ($0.key, $0.label) } // no key: menu only
     }
 
     private func keycap(_ label: String) -> some View {

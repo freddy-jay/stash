@@ -10,6 +10,8 @@ public struct Item: Codable, Identifiable, Equatable {
     public var imageHash: String? = nil
     public var date: Date
     public var pinned = false
+    /// Name the user gave a pinned clip, shown instead of its text. Cleared on unpin.
+    public var title: String? = nil
     /// Set only when the optional secret timer is on.
     public var expiresAt: Date? = nil
     public var sourceApp: String? = nil
@@ -17,7 +19,7 @@ public struct Item: Codable, Identifiable, Equatable {
     public var isPrivate = false
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, text, rtf, imageHash, date, pinned, expiresAt, sourceApp
+        case id, kind, text, rtf, imageHash, date, pinned, title, expiresAt, sourceApp
     }
 
     /// Text that looks like a key or token. Unpinned secrets are kept in memory only.

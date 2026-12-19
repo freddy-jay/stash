@@ -67,9 +67,20 @@ public final class Store {
         items[i].pinned.toggle()
         if items[i].pinned {
             items[i].expiresAt = nil // a pinned secret is kept on purpose
-        } else if secretTTL > 0, items[i].isSecret {
-            items[i].expiresAt = now.addingTimeInterval(secretTTL) // unpinned secret: timer again
+        } else {
+            items[i].title = nil // a name belongs to the pin
+            if secretTTL > 0, items[i].isSecret {
+                items[i].expiresAt = now.addingTimeInterval(secretTTL) // unpinned secret: timer again
+            }
         }
+        save()
+    }
+
+    /// Names a pinned item. Blank text removes the name.
+    public func rename(_ id: UUID, to title: String) {
+        guard let i = items.firstIndex(where: { $0.id == id }), items[i].allows(.rename) else { return }
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        items[i].title = trimmed.isEmpty ? nil : trimmed
         save()
     }
 
@@ -85,6 +96,7 @@ public final class Store {
             items[i].isPrivate = mark
             if mark && items[i].pinned {
                 items[i].pinned = false
+                items[i].title = nil
                 if secretTTL > 0, items[i].isSecret { items[i].expiresAt = now.addingTimeInterval(secretTTL) }
             }
         }
@@ -130,6 +142,7 @@ public final class Store {
             let old = items.remove(at: i)
             new.id = old.id
             new.pinned = old.pinned
+            new.title = old.title
             if old.pinned { new.expiresAt = nil }
         }
         items.insert(new, at: 0)
