@@ -24,7 +24,17 @@ public struct RowContent: Equatable {
 }
 
 extension Item {
+    /// The row. A named clip shows the name, then the clip itself on one line.
     public var content: RowContent {
+        var c = clipContent
+        if let title {
+            c.detail = c.kind == .link ? c.title + c.detail : c.title // a link: host, path and query
+            c.title = title
+        }
+        return c
+    }
+
+    private var clipContent: RowContent {
         if kind == .image { return RowContent(kind: .image, title: "PNG image", detail: "") }
         let head = String((text ?? "").prefix(2000)) // rows show two lines at most
         if isPrivate { return RowContent(kind: .private, title: Self.privateMask(text ?? ""), detail: "") }
@@ -63,6 +73,7 @@ extension Item {
     /// Search that never looks inside private items or unmasked keys.
     public func matches(_ query: String) -> Bool {
         if isPrivate { return query.count >= 2 && "private".hasPrefix(query.lowercased()) }
+        if title?.localizedStandardContains(query) == true { return true }
         if kind == .image || isSecret {
             let c = content
             return c.title.localizedStandardContains(query) || c.detail.localizedStandardContains(query)

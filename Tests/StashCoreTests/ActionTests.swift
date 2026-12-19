@@ -14,7 +14,8 @@ final class ActionTests: XCTestCase {
 
     func testText() {
         XCTAssertEqual(labels(item("hello")), ["↵ Paste", "⌥↵ Plain text", "⌘P Pin", "⌘L Private", "⌘⌫ Delete"])
-        XCTAssertEqual(labels(item("hello", pinned: true)), ["↵ Paste", "⌥↵ Plain text", "⌘P Unpin", "⌘L Private", "⌘⌫ Delete"])
+        XCTAssertEqual(labels(item("hello", pinned: true)), ["↵ Paste", "⌥↵ Plain text", "⌘P Unpin", "⌘R Rename", "⌘L Private", "⌘⌫ Delete"])
+        XCTAssertFalse(item("hello").allows(.rename)) // only pinned clips get a name
         XCTAssertEqual(item("hello", pinned: true).actions.first { $0.kind == .privacy }?.menuTitle, "Unpin and Make Private")
     }
 
