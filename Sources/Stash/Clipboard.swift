@@ -44,13 +44,13 @@ final class Clipboard {
     /// Puts the item on the pasteboard and sends ⌘V to the app in front.
     /// Precondition: no Stash window is key (close the panel at once, with no fade),
     /// or the ⌘V goes to Stash instead of the app the user was typing in.
-    func paste(_ item: Item, plain: Bool) {
+    func paste(_ item: Item, plain: Bool, after delay: TimeInterval = 0.05) {
         poll() // record a copy made since the last tick, before we overwrite it
         guard write(item, plain: plain) else { return }
         lastCount = NSPasteboard.general.changeCount // do not record our own write
         store.bump(item.id)
         // Give focus a moment to return to the app in front, then send ⌘V.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { Self.pressCommandV() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { Self.pressCommandV() }
     }
 
     static func askForAccessibility() {
@@ -90,6 +90,8 @@ final class Clipboard {
             pb.clearContents()
             if !plain, let rtf = item.rtf { pb.setData(rtf, forType: .rtf) }
             pb.setString(item.text ?? "", forType: .string)
+            // A private clip asks other clipboard apps not to record it (nspasteboard.org).
+            if item.isPrivate { pb.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")) }
         case .image:
             guard let url = store.imageURL(for: item), let data = try? Data(contentsOf: url) else { return false }
             pb.clearContents()

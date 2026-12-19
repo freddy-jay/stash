@@ -21,16 +21,14 @@ extension Item {
         if kind == .text && (!isSecret || isPrivate) {
             result.append(ItemAction(kind: .plainText, key: "⌥↵", label: "Plain text", menuTitle: "Paste as Plain Text"))
         }
-        // Private items stay in memory, so they cannot be pinned to disk.
-        if !isPrivate {
-            let label = pinned ? "Unpin" : (isSecret ? "Pin to disk" : "Pin")
-            result.append(ItemAction(kind: .pin, key: "⌘P", label: label, menuTitle: pinned ? "Unpin" : label))
-        }
+        // A private clip is pinned encrypted, so only a plain secret warns that it goes to disk.
+        let label = pinned ? "Unpin" : (isSecret && !isPrivate ? "Pin to disk" : "Pin")
+        result.append(ItemAction(kind: .pin, key: "⌘P", label: label, menuTitle: pinned ? "Unpin" : label))
         if pinned {
             result.append(ItemAction(kind: .rename, key: "⌘R", label: "Rename", menuTitle: "Rename…"))
         }
         if kind == .text {
-            let menu = isPrivate ? "Remove Privacy" : (pinned ? "Unpin and Make Private" : "Make Private")
+            let menu = isPrivate ? "Remove Privacy" : "Make Private"
             result.append(ItemAction(kind: .privacy, key: "⌘L", label: isPrivate ? "Unmark" : "Private", menuTitle: menu))
         }
         result.append(ItemAction(kind: .delete, key: "⌘⌫", label: "Delete", menuTitle: "Delete"))

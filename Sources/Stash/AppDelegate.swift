@@ -12,7 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Stash")
         // Optional secret timer: defaults write io.github.freddy-jay.stash secretTTL -int 120
-        store = Store(dir: dir, privacyKey: Keychain.privacyKey(), secretTTL: UserDefaults.standard.double(forKey: "secretTTL"))
+        store = Store(dir: dir, privacyKey: Keychain.privacyKey(), vaultKey: Keychain.vaultKey(),
+                      secretTTL: UserDefaults.standard.double(forKey: "secretTTL"))
         clipboard = Clipboard(store: store)
         clipboard.start()
 
@@ -62,6 +63,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func paste(_ item: Item, plain: Bool) {
         panel.hide()
-        clipboard.paste(item, plain: plain)
+        guard item.isLocked else { return clipboard.paste(item, plain: plain) }
+        Unlock.run(reason: "paste a private clip") { [self] in
+            // The keychain may have been locked at launch; try it again.
+            if !store.canSealPins, let key = Keychain.vaultKey() { store.setVaultKey(key) }
+            guard let open = store.reveal(item.id) else {
+                log.error("paste: cannot open a private pin")
+                return
+            }
+            // Wait for the Touch ID sheet to go, so ⌘V reaches the app the user was in.
+            clipboard.paste(open, plain: plain, after: 0.3)
+        }
     }
 }

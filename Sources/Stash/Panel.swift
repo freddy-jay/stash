@@ -39,8 +39,21 @@ final class PanelModel {
     }
 
     func pick(plain: Bool) { if let selected { onPick?(selected, plain && selected.allows(.plainText)) } }
-    func togglePin() { if let id = selectedID { store.togglePin(id) } }
-    func togglePrivate() { if let id = selectedID { store.togglePrivate(id) } }
+    /// Unpinning a private pin opens it, so it asks for Touch ID first.
+    func togglePin(_ item: Item? = nil) {
+        guard let item = item ?? selected else { return }
+        whenUnlocked(item, reason: "unpin a private clip") { [store] in store.togglePin(item.id) }
+    }
+
+    /// Removing privacy from a private pin opens it, so it asks for Touch ID first.
+    func togglePrivate(_ item: Item? = nil) {
+        guard let item = item ?? selected else { return }
+        whenUnlocked(item, reason: "remove privacy from a pinned clip") { [store] in store.togglePrivate(item.id) }
+    }
+
+    private func whenUnlocked(_ item: Item, reason: String, _ action: @escaping () -> Void) {
+        if item.isLocked { Unlock.run(reason: reason, action) } else { action() }
+    }
     func startRename() { if let selected, selected.allows(.rename) { renamingID = selected.id } }
 
     /// Saves the name, or closes the field with no change when `title` is nil.
@@ -211,9 +224,19 @@ struct PanelView: View {
             RoundedRectangle(cornerRadius: 20)
                 .strokeBorder(contrast == .increased ? Color.primary : Color.primary.opacity(scheme == .dark ? 0.30 : 0.18),
                               lineWidth: contrast == .increased ? 1.5 : 0.5))
-        .onAppear { searchFocused = true }
-        .onChange(of: model.shown) { searchFocused = true }
-        .onChange(of: model.renamingID) { if model.renamingID == nil { searchFocused = true } }
+        .onAppear { focusSearch() }
+        .onChange(of: model.shown) { focusSearch() }
+        .onChange(of: model.renamingID) {
+            if model.renamingID == nil { focusSearch() } else { searchFocused = false } // the name field takes it
+        }
+    }
+
+    /// Sets focus on the next turn of the run loop, once the panel is key. Clears it first:
+    /// setting `true` when SwiftUI already thinks it is true does nothing, even if the field
+    /// lost first responder in the meantime (as after a Touch ID sheet).
+    private func focusSearch() {
+        searchFocused = false
+        DispatchQueue.main.async { searchFocused = true }
     }
 
     private func header(count: Int) -> some View {
@@ -319,9 +342,9 @@ struct PanelView: View {
         switch kind {
         case .paste: model.onPick?(item, false)
         case .plainText: model.onPick?(item, true)
-        case .pin: model.store.togglePin(item.id)
+        case .pin: model.togglePin(item)
         case .rename: model.selectedID = item.id; model.startRename()
-        case .privacy: model.store.togglePrivate(item.id)
+        case .privacy: model.togglePrivate(item)
         case .delete: model.selectedID = item.id; model.delete()
         }
     }
@@ -493,7 +516,7 @@ struct RenameField: View {
             .textFieldStyle(.plain)
             .font(.system(size: 13, weight: .medium))
             .focused($focused)
-            .onAppear { focused = true }
+            .onAppear { DispatchQueue.main.async { focused = true } } // once the field is in the window
             .onSubmit { done(text) }
             .onChange(of: focused) { if !focused { done(nil) } }
     }
@@ -531,7 +554,7 @@ struct Footer: View {
             return model.query.isEmpty ? [] : [("⌘K", "Clear search")]
         }
         // Six actions do not fit at the panel's smallest width. A pinned clip shows Rename and
-        // leaves out Private, which also unpins it; the right-click menu still lists both.
+        // leaves out Private; the right-click menu still lists both.
         return item.actions.filter { $0.kind != (item.pinned ? .privacy : .rename) }.map { ($0.key, $0.label) }
     }
 
