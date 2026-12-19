@@ -9,7 +9,7 @@
 
 Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>V</kbd> in any app. Type a few letters, use <kbd>↑</kbd> <kbd>↓</kbd> to pick a match, then press <kbd>Return</kbd> to paste it where you were typing.
 
-Stash lives in the menu bar. It keeps your last 200 unpinned clips on this Mac. No account or network connection needed.
+Stash lives in the menu bar and keeps your last 200 unpinned clips on this Mac. It needs no account and makes no network calls. It skips copies from password managers by default, masks keys it detects, and never writes the text of clips you mark private to disk.
 
 | Shortcut | Action |
 | --- | --- |
