@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stash: free, local clipboard history for macOS</title>
+<meta name="description" content="Stash is a free, open source clipboard manager for Mac. Press ⌘⇧V to search and paste anything you copied. No account, no network calls, password managers skipped.">
+<link rel="canonical" href="https://freddy-jay.github.io/stash/">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta name="author" content="freddy-jay">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f7fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111727" media="(prefers-color-scheme: dark)">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Stash">
+<meta property="og:title" content="Stash: free, local clipboard history for macOS">
+<meta property="og:description" content="Press ⌘⇧V in any app to search and paste anything you copied. No account, no network calls, MIT licensed.">
+<meta property="og:url" content="https://freddy-jay.github.io/stash/">
+<meta property="og:image" content="https://freddy-jay.github.io/stash/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Stash clipboard panel showing pinned and recent clips, next to the ⌘⇧V shortcut.">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Stash: free, local clipboard history for macOS">
+<meta name="twitter:description" content="Press ⌘⇧V in any app to search and paste anything you copied. No account, no network calls.">
+<meta name="twitter:image" content="https://freddy-jay.github.io/stash/assets/og.png">
+
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="assets/favicon-64.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="alternate" type="text/markdown" href="llms-full.txt" title="Stash documentation for LLMs">
+<link rel="preload" as="image" href="assets/stash-dark.webp" media="(prefers-color-scheme: dark)" fetchpriority="high">
+<link rel="preload" as="image" href="assets/stash-light.webp" media="(prefers-color-scheme: light)" fetchpriority="high">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://freddy-jay.github.io/stash/#website",
+      "url": "https://freddy-jay.github.io/stash/",
+      "name": "Stash",
+      "description": "Free, local clipboard history for macOS.",
+      "inLanguage": "en"
+    },
+    {
+      "@type": ["SoftwareApplication", "SoftwareSourceCode"],
+      "@id": "https://freddy-jay.github.io/stash/#app",
+      "name": "Stash",
+      "alternateName": "Stash clipboard manager",
+      "description": "Stash is a free, open source clipboard history app for macOS. It lives in the menu bar, keeps your last 200 unpinned clips on your Mac, and opens a searchable panel with Command Shift V. It needs no account, makes no network calls, skips copies from password managers, masks detected API keys and encrypts private pins.",
+      "url": "https://freddy-jay.github.io/stash/",
+      "applicationCategory": "UtilitiesApplication",
+      "applicationSubCategory": "Clipboard manager",
+      "operatingSystem": "macOS 14 or later",
+      "processorRequirements": "Apple silicon or Intel (universal app)",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "license": "https://opensource.org/licenses/MIT",
+      "downloadUrl": "https://github.com/freddy-jay/stash/releases/latest",
+      "installUrl": "https://github.com/freddy-jay/stash#install",
+      "codeRepository": "https://github.com/freddy-jay/stash",
+      "programmingLanguage": "Swift",
+      "image": "https://freddy-jay.github.io/stash/assets/icon-512.png",
+      "screenshot": "https://freddy-jay.github.io/stash/assets/og.png",
+      "featureList": [
+        "Search clipboard history with Command Shift V",
+        "Paste as plain text",
+        "Pin and rename clips",
+        "Private clips kept in memory only",
+        "Encrypted private pins unlocked with Touch ID",
+        "Skips copies from 1Password, Bitwarden, Keychain Access and Passwords",
+        "Masks detected API keys",
+        "No account and no network calls"
+      ],
+      "author": { "@type": "Person", "name": "freddy-jay", "url": "https://github.com/freddy-jay" },
+      "sameAs": ["https://github.com/freddy-jay/stash"]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://freddy-jay.github.io/stash/#faq",
+      "mainEntity": [
+        { "@type": "Question", "name": "What is Stash?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Stash is a free, open source clipboard history app for macOS. Press Command Shift V in any app, type a few letters to find something you copied earlier, and press Return to paste it." } },
+        { "@type": "Question", "name": "Is Stash free?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. Stash is free and MIT licensed. It has no account, subscription or in-app purchase." } },
+        { "@type": "Question", "name": "Does Stash send my clipboard to the internet?",
+          "acceptedAnswer": { "@type": "Answer", "text": "No. Stash makes no network calls. Your history stays on your Mac in ~/Library/Application Support/Stash/." } },
+        { "@type": "Question", "name": "How does Stash handle passwords and API keys?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Stash skips clipboard items marked as concealed, transient or autogenerated, and by default ignores copies made with 1Password, Bitwarden, Keychain Access or Passwords in front. It masks keys it detects and keeps them in memory until you quit. Detection can miss secrets, and pinning a detected key saves its full value on disk." } },
+        { "@type": "Question", "name": "What is a private clip?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Press Command L to mark a text clip private. Stash shows it as dots, keeps its text in memory only and hides it from search. Pin a private clip to keep it across restarts: its text is encrypted with AES-GCM, the key stays in your login keychain, and pasting it asks for Touch ID or your login password." } },
+        { "@type": "Question", "name": "How many clips does Stash keep?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Stash keeps your last 200 unpinned clips. Pinned clips are kept until you unpin them." } },
+        { "@type": "Question", "name": "Which Macs does Stash run on?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Stash needs macOS 14 Sonoma or later. Releases are universal apps for Apple silicon and Intel Macs." } },
+        { "@type": "Question", "name": "How do I install Stash?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Run brew install --cask freddy-jay/tap/stash, or download the disk image from GitHub Releases and drag Stash to Applications. Open Stash and allow Accessibility access so it can paste for you." } },
+        { "@type": "Question", "name": "Does Stash sync with iCloud?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Not yet. iCloud sync, a paste stack, text transforms, launch at login and a settings window are planned but not built." } }
+      ]
+    }
+  ]
+}
+</script>
+
+<style>
+:root{
+  --bg:#f6f7fb; --bg2:#ffffff; --ink:#0f1626; --muted:#4a5468; --line:#dde2ec;
+  --accent:#1f4fe0; --accent-ink:#fff; --kbd:#ffffff; --code:#eef1f7;
+  --max:1080px; --r:14px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#111727; --bg2:#182036; --ink:#e9ecf3; --muted:#a3acbf; --line:#283250;
+    --accent:#5b8cff; --accent-ink:#0b1020; --kbd:#1c2540; --code:#1a2238;}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);line-height:1.55;font-size:17px}
+a{color:var(--accent)}
+img{max-width:100%;height:auto;display:block}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 24px}
+.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;background:var(--bg2);padding:8px 12px;border-radius:8px}
+
+header.top{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;color:var(--ink);text-decoration:none}
+.brand img{width:32px;height:32px}
+nav ul{display:flex;gap:22px;list-style:none;margin:0;padding:0}
+nav a{color:var(--muted);text-decoration:none;font-size:15px}
+nav a:hover{color:var(--ink)}
+
+.hero{padding:40px 0 24px;text-align:center}
+.hero h1{font-size:clamp(38px,6vw,64px);line-height:1.05;letter-spacing:-.025em;margin:0 0 16px}
+.hero p.lead{font-size:clamp(18px,2.2vw,22px);color:var(--muted);max-width:640px;margin:0 auto 28px}
+.cta{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:999px;font-weight:600;text-decoration:none;font-size:16px}
+.btn.primary{background:var(--accent);color:var(--accent-ink)}
+.btn.ghost{border:1px solid var(--line);color:var(--ink);background:var(--bg2)}
+.cmd{display:flex;align-items:center;gap:8px;margin:18px auto 0;width:fit-content;max-width:100%;background:var(--code);border:1px solid var(--line);border-radius:10px;padding:6px 6px 6px 14px;font:14px ui-monospace,SFMono-Regular,Menlo,monospace;overflow-x:auto}
+.cmd button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);border-radius:7px;padding:5px 10px;cursor:pointer;white-space:nowrap}
+.meta{color:var(--muted);font-size:14px;margin-top:12px}
+.shot{margin:40px auto 0;border-radius:18px;overflow:hidden;box-shadow:0 30px 60px -20px rgba(10,20,50,.35);border:1px solid var(--line)}
+
+section{padding:64px 0;border-top:1px solid var(--line)}
+section h2{font-size:clamp(26px,3.4vw,36px);letter-spacing:-.015em;margin:0 0 12px;line-height:1.15}
+section > .wrap > p.sub{color:var(--muted);max-width:680px;margin:0 0 32px;font-size:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:18px}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:var(--r);padding:22px}
+.card h3{margin:0 0 6px;font-size:18px}
+.card p{margin:0;color:var(--muted);font-size:16px}
+kbd{display:inline-block;min-width:1.7em;text-align:center;font:600 .82em -apple-system,BlinkMacSystemFont,sans-serif;padding:.15em .45em;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:var(--kbd);color:var(--ink)}
+code{overflow-wrap:anywhere;font:.9em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;font-size:14px}
+pre code{background:none;padding:0}
+ol.steps{counter-reset:s;list-style:none;padding:0;margin:0;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+ol.steps li{counter-increment:s;background:var(--bg2);border:1px solid var(--line);border-radius:var(--r);padding:20px 22px}
+ol.steps li::before{content:counter(s);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:14px;margin-bottom:10px}
+table{width:100%;border-collapse:collapse;background:var(--bg2);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+th,td{text-align:left;padding:12px 16px;border-bottom:1px solid var(--line);font-size:16px}
+tr:last-child td{border-bottom:0}
+th{font-size:14px;color:var(--muted);font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:start}
+@media (max-width:820px){.two{grid-template-columns:1fr} nav ul{gap:14px} nav li.opt{display:none}}
+details{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:0 20px;margin-bottom:10px}
+summary{cursor:pointer;font-weight:600;padding:16px 0;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";float:right;color:var(--muted);font-weight:400}
+details[open] summary::after{content:"–"}
+details > div{padding:0 0 16px;color:var(--muted)}
+details > div p{margin:0 0 8px}
+ul.plain{padding-left:20px;margin:8px 0 0;color:var(--muted)}
+ul.plain li{margin:4px 0}
+footer{border-top:1px solid var(--line);padding:32px 0 48px;color:var(--muted);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between}
+footer a{color:var(--muted)}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="./"><img src="assets/icon-192.png" alt="" width="32" height="32">Stash</a>
+    <nav aria-label="Main">
+      <ul>
+        <li class="opt"><a href="#how">How it works</a></li>
+        <li class="opt"><a href="#privacy">Privacy</a></li>
+        <li><a href="#install">Install</a></li>
+        <li><a href="#faq">FAQ</a></li>
+        <li><a href="https://github.com/freddy-jay/stash">GitHub</a></li>
+      </ul>
+    </nav>
+  </header>
+</div>
+
+<main id="main">
+  <div class="wrap hero">
+    <h1>Clipboard history for macOS</h1>
+    <p class="lead">Stash keeps what you copy on your Mac. Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>V</kbd> in any app, type a few letters and paste it back. Free, open source, and it never touches the network.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/freddy-jay/stash/releases/latest">Download for Mac</a>
+      <a class="btn ghost" href="https://github.com/freddy-jay/stash">View source on GitHub</a>
+    </div>
+    <div class="cmd"><span id="brew">brew install --cask freddy-jay/tap/stash</span><button type="button" id="copy">Copy</button></div>
+    <p class="meta">macOS 14 or later · Apple silicon and Intel · MIT license</p>
+    <picture>
+      <source srcset="assets/stash-dark.webp" media="(prefers-color-scheme: dark)">
+      <img class="shot" src="assets/stash-light.webp" width="1600" height="857" fetchpriority="high"
+        alt="The Stash panel: a search field, pinned clips such as a link and an email address, recent clips including a text message, a PNG image, a color and a masked API key, and a shortcut bar along the bottom.">
+    </picture>
+  </div>
+
+  <section id="how" aria-labelledby="how-h">
+    <div class="wrap">
+      <h2 id="how-h">Paste something you copied earlier</h2>
+      <p class="sub">Stash lives in the menu bar and remembers your last 200 clips: text, links, images and colors.</p>
+      <ol class="steps">
+        <li><strong>Open the panel.</strong> Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>V</kbd> wherever you are typing.</li>
+        <li><strong>Find the clip.</strong> Type a few letters, then use <kbd>↑</kbd> <kbd>↓</kbd> to pick a match.</li>
+        <li><strong>Paste it.</strong> Press <kbd>Return</kbd>, and Stash pastes it where you were typing.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section aria-labelledby="feat-h">
+    <div class="wrap">
+      <h2 id="feat-h">Small, fast and keyboard first</h2>
+      <p class="sub">A native SwiftUI and AppKit app with no third-party dependencies.</p>
+      <div class="two">
+        <div class="grid" style="grid-template-columns:1fr">
+          <div class="card"><h3>Pin what you reuse</h3><p>Pin a clip with <kbd>⌘</kbd> <kbd>P</kbd> to keep it past the 200 clip limit, and rename it with <kbd>⌘</kbd> <kbd>R</kbd> so it is easy to find.</p></div>
+          <div class="card"><h3>Paste as plain text</h3><p>Press <kbd>⌥</kbd> <kbd>Return</kbd> to drop the formatting from rich text.</p></div>
+          <div class="card"><h3>Mouse works too</h3><p>Right-click any clip for the same actions.</p></div>
+        </div>
+        <table>
+          <caption class="skip">Stash keyboard shortcuts</caption>
+          <thead><tr><th scope="col">Shortcut</th><th scope="col">Action</th></tr></thead>
+          <tbody>
+            <tr><td><kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>V</kbd></td><td>Open Stash</td></tr>
+            <tr><td><kbd>Return</kbd></td><td>Paste</td></tr>
+            <tr><td><kbd>⌥</kbd> <kbd>Return</kbd></td><td>Paste as plain text</td></tr>
+            <tr><td><kbd>⌘</kbd> <kbd>P</kbd></td><td>Pin or unpin</td></tr>
+            <tr><td><kbd>⌘</kbd> <kbd>L</kbd></td><td>Mark private, or unmark</td></tr>
+            <tr><td><kbd>⌘</kbd> <kbd>R</kbd></td><td>Rename a pinned clip</td></tr>
+            <tr><td><kbd>⌘</kbd> <kbd>⌫</kbd></td><td>Delete the selected clip</td></tr>
+            <tr><td><kbd>⌘</kbd> <kbd>K</kbd></td><td>Clear the search</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td>Close without pasting</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="privacy" aria-labelledby="privacy-h">
+    <div class="wrap">
+      <h2 id="privacy-h">Your clipboard stays on your Mac</h2>
+      <p class="sub">Clipboard history can hold passwords and keys, so Stash is careful about what it keeps and where.</p>
+      <div class="grid">
+        <div class="card"><h3>No account, no network</h3><p>Stash makes no network calls. History lives in <code>~/Library/Application&nbsp;Support/Stash/</code>.</p></div>
+        <div class="card"><h3>Skips password managers</h3><p>Copies made in 1Password, Bitwarden, Keychain Access or Passwords are ignored, as are items marked concealed, transient or autogenerated.</p></div>
+        <div class="card"><h3>Masks API keys</h3><p>Detected keys are masked and kept in memory until you quit. Detection can miss secrets, and pinning a detected key saves it to disk.</p></div>
+        <div class="card"><h3>Private clips</h3><p>Press <kbd>⌘</kbd> <kbd>L</kbd> to show a clip as dots, keep its text in memory only and hide it from search.</p></div>
+        <div class="card"><h3>Encrypted private pins</h3><p>Pinned private clips are encrypted with AES-GCM, with the key in your login keychain. Pasting one asks for Touch ID.</p></div>
+        <div class="card"><h3>Open to review</h3><p>All the code is on GitHub under the MIT license. Report a leak in private through the <a href="https://github.com/freddy-jay/stash/security">security policy</a>.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="install" aria-labelledby="install-h">
+    <div class="wrap two">
+      <div>
+        <h2 id="install-h">Install Stash</h2>
+        <p>With <a href="https://brew.sh">Homebrew</a>:</p>
+        <pre><code>brew install --cask freddy-jay/tap/stash</code></pre>
+        <p>Or download <code>Stash-&lt;version&gt;.dmg</code> from <a href="https://github.com/freddy-jay/stash/releases/latest">the latest release</a>, open it and drag Stash to Applications.</p>
+        <p>Open Stash and allow Accessibility access when macOS asks. Without it, Stash copies your pick and you press <kbd>⌘</kbd> <kbd>V</kbd> yourself.</p>
+        <p>To update, run <code>brew upgrade --cask stash</code>, or choose Check for Updates in the menu bar.</p>
+      </div>
+      <div>
+        <h2>Build it yourself</h2>
+        <p>You need macOS 14 or later and Xcode or the Swift toolchain.</p>
+        <pre><code>git clone https://github.com/freddy-jay/stash
+cd stash
+./build.sh
+open Stash.app</code></pre>
+        <p>Run <code>swift test</code> for the history tests.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" aria-labelledby="faq-h">
+    <div class="wrap">
+      <h2 id="faq-h">Questions</h2>
+      <details open><summary>What is Stash?</summary><div><p>Stash is a free, open source clipboard history app for macOS. Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>V</kbd> in any app, type a few letters to find something you copied earlier, and press <kbd>Return</kbd> to paste it.</p></div></details>
+      <details><summary>Is Stash free?</summary><div><p>Yes. Stash is free and MIT licensed. It has no account, subscription or in-app purchase.</p></div></details>
+      <details><summary>Does Stash send my clipboard to the internet?</summary><div><p>No. Stash makes no network calls. Your history stays on your Mac in <code>~/Library/Application Support/Stash/</code>.</p></div></details>
+      <details><summary>How does Stash handle passwords and API keys?</summary><div><p>Stash skips clipboard items marked as concealed, transient or autogenerated, and by default ignores copies made with 1Password, Bitwarden, Keychain Access or Passwords in front. It masks keys it detects and keeps them in memory until you quit. Detection can miss secrets, and pinning a detected key saves its full value on disk.</p><p>To expire detected keys after two minutes, run <code>defaults write io.github.freddy-jay.stash secretTTL -int 120</code> and relaunch Stash.</p></div></details>
+      <details><summary>What is a private clip?</summary><div><p>Press <kbd>⌘</kbd> <kbd>L</kbd> to mark a text clip private. Stash shows it as dots, keeps its text in memory only and hides it from search. It remembers a keyed hash of the text, so the same text stays private when you copy it again.</p><p>Pin a private clip to keep it across restarts. Its text is encrypted with AES-GCM in <code>vault.json</code>, the key stays in your login keychain, and pasting it asks for Touch ID or your login password.</p></div></details>
+      <details><summary>How many clips does Stash keep?</summary><div><p>Stash keeps your last 200 unpinned clips. Pinned clips are kept until you unpin them.</p></div></details>
+      <details><summary>Which Macs does Stash run on?</summary><div><p>Stash needs macOS 14 Sonoma or later. Releases are universal apps for Apple silicon and Intel Macs.</p></div></details>
+      <details><summary>How do I install Stash?</summary><div><p>Run <code>brew install --cask freddy-jay/tap/stash</code>, or download the disk image from <a href="https://github.com/freddy-jay/stash/releases/latest">GitHub Releases</a> and drag Stash to Applications. Open Stash and allow Accessibility access so it can paste for you.</p></div></details>
+      <details><summary>Does Stash sync with iCloud?</summary><div><p>Not yet. iCloud sync, a paste stack, text transforms, launch at login and a settings window are planned but not built.</p></div></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Stash is MIT licensed. Made by <a href="https://github.com/freddy-jay">freddy-jay</a>.</span>
+    <span><a href="https://github.com/freddy-jay/stash">Source</a> · <a href="https://github.com/freddy-jay/stash/releases">Releases</a> · <a href="https://github.com/freddy-jay/stash/blob/main/SECURITY.md">Security</a> · <a href="llms.txt">llms.txt</a></span>
+  </div>
+</footer>
+
+<script>
+document.getElementById('copy').addEventListener('click', function () {
+  var b = this;
+  navigator.clipboard.writeText(document.getElementById('brew').textContent).then(function () {
+    b.textContent = 'Copied';
+    setTimeout(function () { b.textContent = 'Copy'; }, 1500);
+  });
+});
+</script>
+</body>
+</html>
