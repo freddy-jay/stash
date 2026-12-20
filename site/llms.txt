@@ -1,0 +1,28 @@
+# Stash
+
+> Stash is a free, open source (MIT) clipboard history app for macOS 14 or later. It lives in the menu bar, keeps the last 200 unpinned clips on the Mac, and opens a searchable panel with Command Shift V. It needs no account, makes no network calls, skips copies from password managers, masks detected API keys, and encrypts private pins behind Touch ID.
+
+Key facts:
+
+- Install: `brew install --cask freddy-jay/tap/stash`, or download the DMG from GitHub Releases.
+- Requirements: macOS 14 Sonoma or later; universal app for Apple silicon and Intel.
+- Price: free. License: MIT. Written in Swift (SwiftUI and AppKit), no third-party dependencies.
+- Data location: `~/Library/Application Support/Stash/`. Nothing leaves the Mac.
+- Private clips: Command L marks a clip private (memory only, hidden from search). Pinned private clips are AES-GCM encrypted, key in the login keychain, and need Touch ID or the login password to paste.
+- Not built yet: iCloud sync, paste stack, text transforms, launch at login, settings window.
+
+## Docs
+
+- [Full documentation for LLMs](https://freddy-jay.github.io/stash/llms-full.txt): every feature, shortcut, privacy detail and setting in one Markdown file
+- [README](https://github.com/freddy-jay/stash/blob/main/README.md): install, shortcuts, privacy and development notes
+- [Security policy](https://github.com/freddy-jay/stash/blob/main/SECURITY.md): how to report a leak in private
+
+## Download
+
+- [Latest release](https://github.com/freddy-jay/stash/releases/latest): DMG and zip for macOS 14 or later
+- [Source code](https://github.com/freddy-jay/stash)
+
+## Optional
+
+- [Home page](https://freddy-jay.github.io/stash/)
+- [License](https://github.com/freddy-jay/stash/blob/main/LICENSE)
