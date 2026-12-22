@@ -23,6 +23,8 @@ Stash lives in the menu bar and keeps your last 200 unpinned clips on this Mac. 
 
 Right-click a clip for the same actions.
 
+A clip pastes with the formatting it was copied with, such as the colors of code from an editor or a web page. Code shows in a monospaced font in the list, up to five lines of it.
+
 ## Install
 
 ```sh

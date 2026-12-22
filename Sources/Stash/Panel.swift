@@ -409,17 +409,20 @@ struct Row: View {
                 .frame(minWidth: 24, alignment: .trailing)
         }
         .padding(.horizontal, 8)
-        .frame(height: Self.isShort(content) ? 40 : 48)
+        .padding(.vertical, content.kind == .code ? 6 : 0) // code rows grow with their lines
+        .frame(minHeight: Self.isShort(content) ? 40 : 48)
         .background(background)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    static let codeFont = Font.system(size: 12, design: .monospaced)
+
     static func isShort(_ content: RowContent) -> Bool {
         guard content.detail.isEmpty else { return false } // a named clip shows its text below
         if case .color = content.kind { return true }
-        return content.kind == .text
+        return content.kind == .text || content.kind == .code
     }
 
     @ViewBuilder
@@ -449,15 +452,17 @@ struct Row: View {
         case .link: symbol("link", 16, .medium).foregroundStyle(.secondary)
         case .secret: symbol("lock", 16, .medium).foregroundStyle(.secondary)
         case .private: symbol("lock.fill", 16, .medium).foregroundStyle(.secondary)
+        case .code: symbol("chevron.left.forwardslash.chevron.right", 14, .medium).foregroundStyle(.secondary)
         case .text, .lines: symbol("text.alignleft", 16, .medium).foregroundStyle(.secondary)
         }
     }
 
     private func title(_ content: RowContent) -> some View {
-        let plain = content.kind == .text || content.kind == .lines
+        let code = content.kind == .code
+        let plain = content.kind == .text || content.kind == .lines || code
         let highlight = plain || content.kind == .link
         return Text(highlight ? Self.highlighted(content.title, query) : AttributedString(content.title))
-            .font(.system(size: 13, weight: plain ? .regular : .medium))
+            .font(code && item.title == nil ? Self.codeFont : .system(size: 13, weight: plain ? .regular : .medium)) // a name is not code
             .lineLimit(1)
             .truncationMode(.tail)
     }
@@ -472,6 +477,12 @@ struct Row: View {
             .meta()
         } else if content.kind == .lines {
             Text(Self.highlighted(content.detail, query)).font(.system(size: 13)).lineLimit(1)
+        } else if content.kind == .code {
+            // One Text per line, so a long line is cut and does not wrap.
+            let lines = content.detail.split(separator: "\n").map(String.init)
+            ForEach(lines.indices, id: \.self) { i in
+                Text(Self.highlighted(lines[i], query)).font(Self.codeFont).foregroundStyle(.secondary).lineLimit(1)
+            }
         } else if content.kind == .image, let size = Thumbnail.pixelSize(store.imageURL(for: item)) {
             Text("\(Int(size.width)) × \(Int(size.height)) pixels").meta()
         } else if !content.detail.isEmpty {

@@ -68,14 +68,15 @@ public final class Store {
         openHints()
     }
 
-    /// The item with a private pin's text and RTF decrypted, for one paste. The store keeps
-    /// only the sealed copy. Nil when the item is gone or cannot be opened.
+    /// The item with a private pin's text and formatting decrypted, for one paste. The store
+    /// keeps only the sealed copy. Nil when the item is gone or cannot be opened.
     public func reveal(_ id: UUID) -> Item? {
         guard var item = items.first(where: { $0.id == id }) else { return nil }
         guard let sealed = item.sealed else { return item }
         guard let payload = open(sealed) else { return nil }
         item.text = payload.text
         item.rtf = payload.rtf
+        item.html = payload.html
         item.sealed = nil
         return item
     }
@@ -83,8 +84,9 @@ public final class Store {
     /// Pinned items first, then the rest, each newest first.
     public var ordered: [Item] { items.filter(\.pinned) + items.filter { !$0.pinned } }
 
-    public func addText(_ text: String, rtf: Data? = nil, sourceApp: String? = nil, now: Date = Date()) {
-        var item = Item(kind: .text, text: text, rtf: rtf, date: now, sourceApp: sourceApp)
+    public func addText(_ text: String, rtf: Data? = nil, html: Data? = nil,
+                        sourceApp: String? = nil, now: Date = Date()) {
+        var item = Item(kind: .text, text: text, rtf: rtf, html: html, date: now, sourceApp: sourceApp)
         let hash = privacyHash(text)
         item.isPrivate = privateHashes.contains(hash)
         if secretTTL > 0, item.isSecret { item.expiresAt = now.addingTimeInterval(secretTTL) }
@@ -201,6 +203,7 @@ public final class Store {
                 new.sealedMask = old.sealedMask
                 new.text = nil
                 new.rtf = nil
+                new.html = nil
                 new.isPrivate = true
             }
         }
@@ -230,13 +233,14 @@ public final class Store {
     private struct Payload: Codable {
         var text: String?
         var rtf: Data?
+        var html: Data? // nil in pins sealed before Stash kept HTML
     }
 
     /// Encrypts a private pin's text in place. False when there is no vault key.
     @discardableResult
     private func seal(_ i: Int) -> Bool {
         guard let vaultKey, items[i].sealed == nil, let text = items[i].text,
-              let payload = try? JSONEncoder().encode(Payload(text: text, rtf: items[i].rtf)) else { return false }
+              let payload = try? JSONEncoder().encode(Payload(text: text, rtf: items[i].rtf, html: items[i].html)) else { return false }
         let mask = Item.privateMask(text)
         guard let body = try? AES.GCM.seal(payload, using: vaultKey).combined,
               let hint = try? AES.GCM.seal(Data(mask.utf8), using: vaultKey).combined else { return false }
@@ -244,6 +248,7 @@ public final class Store {
         items[i].sealedMask = mask
         items[i].text = nil
         items[i].rtf = nil
+        items[i].html = nil
         return true
     }
 
@@ -253,6 +258,7 @@ public final class Store {
         guard let sealed = items[i].sealed, let payload = open(sealed) else { return false }
         items[i].text = payload.text
         items[i].rtf = payload.rtf
+        items[i].html = payload.html
         items[i].sealed = nil
         items[i].sealedMask = nil
         return true

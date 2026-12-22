@@ -27,8 +27,8 @@ final class VaultTests: XCTestCase {
         return files.compactMap { try? String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
     }
 
-    func privatePin(_ store: Store, rtf: Data? = nil) -> UUID {
-        store.addText(secret, rtf: rtf)
+    func privatePin(_ store: Store, rtf: Data? = nil, html: Data? = nil) -> UUID {
+        store.addText(secret, rtf: rtf, html: html)
         let id = store.items[0].id
         store.togglePrivate(id)
         store.togglePin(id)
@@ -51,6 +51,18 @@ final class VaultTests: XCTestCase {
         XCTAssertEqual(store.reveal(id)?.text, secret)
         XCTAssertEqual(store.reveal(id)?.rtf, Data("{\\rtf1 horse}".utf8))
         XCTAssertNil(store.items[0].text, "reveal gives a copy and keeps the store sealed")
+    }
+
+    func testPrivatePinSealsItsHTML() {
+        let html = Data("<b>horse</b>".utf8)
+        let store = makeStore(vault: vault)
+        let id = privatePin(store, html: html)
+        XCTAssertNil(store.items[0].html)
+        store.addText(secret, html: html) // copied again: the new copy's HTML is not kept in the clear
+        XCTAssertNil(store.items[0].html)
+        XCTAssertEqual(makeStore(vault: vault).reveal(id)?.html, html)
+        store.togglePrivate(id)
+        XCTAssertEqual(store.items[0].html, html)
     }
 
     func testPrivatePinSurvivesARestart() {
