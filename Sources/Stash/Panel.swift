@@ -409,7 +409,8 @@ struct Row: View {
                 .frame(minWidth: 24, alignment: .trailing)
         }
         .padding(.horizontal, 8)
-        .frame(height: Self.isShort(content) ? 40 : 48)
+        .padding(.vertical, content.kind == .code ? 6 : 0) // code rows grow with their lines
+        .frame(minHeight: Self.isShort(content) ? 40 : 48)
         .background(background)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -477,8 +478,10 @@ struct Row: View {
         } else if content.kind == .lines {
             Text(Self.highlighted(content.detail, query)).font(.system(size: 13)).lineLimit(1)
         } else if content.kind == .code {
-            if !content.detail.isEmpty {
-                Text(Self.highlighted(content.detail, query)).font(Self.codeFont).foregroundStyle(.secondary).lineLimit(1)
+            // One Text per line, so a long line is cut and does not wrap.
+            let lines = content.detail.split(separator: "\n").map(String.init)
+            ForEach(lines.indices, id: \.self) { i in
+                Text(Self.highlighted(lines[i], query)).font(Self.codeFont).foregroundStyle(.secondary).lineLimit(1)
             }
         } else if content.kind == .image, let size = Thumbnail.pixelSize(store.imageURL(for: item)) {
             Text("\(Int(size.width)) × \(Int(size.height)) pixels").meta()

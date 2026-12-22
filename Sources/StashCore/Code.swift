@@ -3,6 +3,9 @@ import Foundation
 /// Guesses whether a clip is source code, so its row can look like code. Nothing else depends
 /// on it. When in doubt it says no: prose set as code looks worse than code set as prose.
 enum Code {
+    /// Most lines of code a row shows.
+    static let rowLines = 5
+
     /// Marks that prose almost never has. One is enough for a clip of a single line.
     private static let strong = regex([
         #"^```"#,
@@ -60,12 +63,12 @@ enum Code {
         return marked >= 2 && marked * 5 >= lines.count * 2
     }
 
-    /// How far `line` is indented past `first`, as spaces, so the row's second line keeps its
-    /// place under the first. A tab counts as 4, and 8 is the most a row has room for.
+    /// How far `line` is indented past `first`, as spaces, so the row's other lines keep
+    /// their place under the first. A tab counts as 4, and 16 is the most a row has room for.
     static func indent(of line: String, past first: String) -> String {
         let width = { (s: String) in
             s.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
         }
-        return String(repeating: " ", count: min(8, max(0, width(line) - width(first))))
+        return String(repeating: " ", count: min(16, max(0, width(line) - width(first))))
     }
 }

@@ -45,9 +45,17 @@ final class CodeTests: XCTestCase {
     }
 
     func testRowKeepsRelativeIndent() {
-        XCTAssertEqual(content("    if (a) {\n        b();\n    }"), RowContent(kind: .code, title: "if (a) {", detail: "    b();"))
-        XCTAssertEqual(content("if (a) {\n\n\tb();\n}").detail, "    b();")
+        XCTAssertEqual(content("    if (a) {\n        b();\n    }"), RowContent(kind: .code, title: "if (a) {", detail: "    b();\n}"))
+        XCTAssertEqual(content("if (a) {\n\n\tb();\n}").detail, "    b();\n}")
         XCTAssertEqual(content("        }\n    }").detail, "}")
+    }
+
+    func testRowShowsFiveLinesAtMost() {
+        let it = Item(kind: .text, text: "a = 1\nb = 2\nc = 3\nd = 4\ne = 5\nf = 6", date: Date())
+        XCTAssertEqual(it.content, RowContent(kind: .code, title: "a = 1", detail: "b = 2\nc = 3\nd = 4\ne = 5"))
+        var named = it
+        named.title = "Letters"
+        XCTAssertEqual(named.content, RowContent(kind: .code, title: "Letters", detail: "a = 1\nb = 2\nc = 3\nd = 4\ne = 5"))
     }
 
     func testMaskedClipsNeverShowAsCode() {

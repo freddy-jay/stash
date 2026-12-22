@@ -9,6 +9,7 @@ public struct RowContent: Equatable {
 
     public var kind: Kind
     public var title: String
+    /// One line, or for code the lines after the first, with their indent.
     public var detail: String
 
     /// Short time since `date`: "now", "5m", "3h", "2d".
@@ -24,11 +25,16 @@ public struct RowContent: Equatable {
 }
 
 extension Item {
-    /// The row. A named clip shows the name, then the clip itself on one line.
+    /// The row. A named clip shows the name, then the clip itself: code as in its
+    /// own row, anything else on one line.
     public var content: RowContent {
         var c = clipContent
         if let title {
-            c.detail = c.kind == .link ? c.title + c.detail : c.title // a link: host, path and query
+            switch c.kind {
+            case .link: c.detail = c.title + c.detail // host, path and query
+            case .code: c.detail = c.detail.isEmpty ? c.title : c.title + "\n" + c.detail
+            default: c.detail = c.title
+            }
             c.title = title
         }
         return c
@@ -36,7 +42,7 @@ extension Item {
 
     private var clipContent: RowContent {
         if kind == .image { return RowContent(kind: .image, title: "PNG image", detail: "") }
-        let head = String((text ?? "").prefix(2000)) // rows show two lines at most
+        let head = String((text ?? "").prefix(2000)) // more than a row shows
         if isPrivate { return RowContent(kind: .private, title: sealedMask ?? Self.privateMask(text ?? ""), detail: "") }
         if isSecret {
             // Mask before cutting, so a key cut in half is still hidden.
@@ -55,8 +61,8 @@ extension Item {
             .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         let lines = raw.map { $0.trimmingCharacters(in: .whitespaces) }
         if Code.looksLikeCode(lines) {
-            let detail = lines.count > 1 ? Code.indent(of: raw[1], past: raw[0]) + lines[1] : ""
-            return RowContent(kind: .code, title: lines[0], detail: detail)
+            let rest = (1..<min(lines.count, Code.rowLines)).map { Code.indent(of: raw[$0], past: raw[0]) + lines[$0] }
+            return RowContent(kind: .code, title: lines[0], detail: rest.joined(separator: "\n"))
         }
         if lines.count > 1 { return RowContent(kind: .lines, title: lines[0], detail: lines[1]) }
         return RowContent(kind: .text, title: lines.first ?? "", detail: "")
