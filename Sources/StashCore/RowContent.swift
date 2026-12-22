@@ -3,7 +3,7 @@ import Foundation
 /// What a history row shows. Derived from the item each time, never stored.
 public struct RowContent: Equatable {
     public enum Kind: Equatable {
-        case text, lines, image, link, secret, `private`
+        case text, lines, code, image, link, secret, `private`
         case color(red: Double, green: Double, blue: Double)
     }
 
@@ -51,9 +51,13 @@ extension Item {
             let query = url.query().map { "?" + $0 } ?? ""
             return RowContent(kind: .link, title: host, detail: url.path() + query)
         }
-        let lines = trimmed.split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
+        let raw = head.split(whereSeparator: \.isNewline).map(String.init)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        let lines = raw.map { $0.trimmingCharacters(in: .whitespaces) }
+        if Code.looksLikeCode(lines) {
+            let detail = lines.count > 1 ? Code.indent(of: raw[1], past: raw[0]) + lines[1] : ""
+            return RowContent(kind: .code, title: lines[0], detail: detail)
+        }
         if lines.count > 1 { return RowContent(kind: .lines, title: lines[0], detail: lines[1]) }
         return RowContent(kind: .text, title: lines.first ?? "", detail: "")
     }

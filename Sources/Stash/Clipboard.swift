@@ -71,7 +71,7 @@ final class Clipboard {
 
         if let text = pb.string(forType: .string),
            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            store.addText(text, rtf: pb.data(forType: .rtf), sourceApp: app)
+            store.addText(text, rtf: pb.data(forType: .rtf), html: pb.data(forType: .html), sourceApp: app)
         } else if let png = pb.data(forType: .png) ?? Self.png(from: pb) {
             store.addImage(png: png, sourceApp: app)
         }
@@ -89,6 +89,7 @@ final class Clipboard {
         case .text:
             pb.clearContents()
             if !plain, let rtf = item.rtf { pb.setData(rtf, forType: .rtf) }
+            if !plain, let html = item.html { pb.setData(html, forType: .html) }
             pb.setString(item.text ?? "", forType: .string)
             // A private clip asks other clipboard apps not to record it (nspasteboard.org).
             if item.isPrivate { pb.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")) }
