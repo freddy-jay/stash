@@ -1,0 +1,35 @@
+import Foundation
+
+/// What the larger preview beside the panel shows for the selected clip.
+public enum Preview: Equatable {
+    case image
+    case code(String)
+    case text(String)
+
+    /// Most characters of a clip the preview lays out, so a huge copy does not slow the panel.
+    public static let limit = 20_000
+
+    /// About what a row fits at the panel's smallest width.
+    static let rowText = 40, rowCode = 34
+}
+
+extension Item {
+    /// Nil when the row already shows the whole clip, and always for private clips and detected
+    /// keys: the preview must never show what the row hides.
+    public var preview: Preview? {
+        if kind == .image { return .image }
+        guard !isPrivate, !isLocked, !isSecret, let text else { return nil }
+        let isCode = content.kind == .code
+        // Blank lines around the clip go. The first line keeps its indent, so code stays aligned.
+        let start = text.firstIndex { !$0.isWhitespace } ?? text.endIndex
+        let lineStart = text[..<start].lastIndex(where: \.isNewline).map(text.index(after:)) ?? text.startIndex
+        var shown = String(text[lineStart...].prefix(Preview.limit))
+        while shown.last?.isWhitespace == true { shown.removeLast() }
+
+        let lines = shown.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        let fits = lines.count <= (isCode ? Code.rowLines : 2)
+            && lines.allSatisfy { $0.count <= (isCode ? Preview.rowCode : Preview.rowText) }
+        if fits { return nil }
+        return isCode ? .code(shown) : .text(shown)
+    }
+}

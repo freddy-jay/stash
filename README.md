@@ -25,6 +25,8 @@ Right-click a clip for the same actions.
 
 A clip pastes with the formatting it was copied with, such as the colors of code from an editor or a web page. Code shows in a monospaced font in the list, up to five lines of it.
 
+Select an image, code or a long text to see a larger preview beside the list. Scroll it to read the rest. Private clips and detected keys have no preview.
+
 ## Install
 
 ```sh
