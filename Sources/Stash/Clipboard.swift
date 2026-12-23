@@ -53,6 +53,13 @@ final class Clipboard {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { Self.pressCommandV() }
     }
 
+    /// Copies part of a clip, as ⌘C in any app would. The next poll records it as a new clip.
+    func copy(_ text: String) {
+        poll()
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
     static func askForAccessibility() {
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)

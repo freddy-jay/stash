@@ -8,12 +8,17 @@ final class PanelModel {
     let store: Store
     /// The search field writes its text back on focus changes, so only a real change resets the selection.
     var query = "" { didSet { if query != oldValue { selectFirst() } } }
-    var selectedID: UUID?
+    var selectedID: UUID? { didSet { if selectedID != oldValue { markedText = nil } } }
+    /// The text marked with the mouse in the preview. See `part`.
+    var markedText: String?
     var hoveredID: UUID?
     /// The pinned item whose name field is open.
     var renamingID: UUID?
     var shown = 0 // bumped on each show, to refocus the search field
     var onPick: ((Item, _ plain: Bool) -> Void)?
+    var onCopy: ((String) -> Void)?
+    /// Called when the selected clip gets or loses a larger preview.
+    var onPreviewChange: (() -> Void)?
 
     init(store: Store) { self.store = store }
 
@@ -38,7 +43,14 @@ final class PanelModel {
         hoveredID = nil
     }
 
-    func pick(plain: Bool) { if let selected { onPick?(selected, plain && selected.allows(.plainText)) } }
+    /// The part of the selected clip marked in the preview. Paste and copy use it in place of the whole clip.
+    var part: String? { selected?.preview == nil ? nil : markedText }
+
+    func pick(plain: Bool) {
+        guard let selected else { return }
+        let item = part.map(selected.cut(to:)) ?? selected
+        onPick?(item, plain && item.allows(.plainText))
+    }
     /// Unpinning a private pin opens it, so it asks for Touch ID first.
     func togglePin(_ item: Item? = nil) {
         guard let item = item ?? selected else { return }
@@ -48,6 +60,7 @@ final class PanelModel {
     /// Removing privacy from a private pin opens it, so it asks for Touch ID first.
     func togglePrivate(_ item: Item? = nil) {
         guard let item = item ?? selected else { return }
+        markedText = nil // the preview closes or opens
         whenUnlocked(item, reason: "remove privacy from a pinned clip") { [store] in store.togglePrivate(item.id) }
     }
 
@@ -85,10 +98,12 @@ final class PanelController {
     static let minSize = NSSize(width: 480, height: 320)
     let model: PanelModel
     private let panel: KeyPanel
+    private let preview: PreviewPanel
     private var monitor: Any?
 
     init(store: Store) {
         model = PanelModel(store: store)
+        preview = PreviewPanel(model: model)
         panel = KeyPanel(
             contentRect: NSRect(origin: .zero, size: Self.size),
             styleMask: [.borderless, .nonactivatingPanel, .resizable],
@@ -102,17 +117,7 @@ final class PanelController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.hidesOnDeactivate = false
 
-        // System material, kept in its active look: Stash itself is never the active app.
-        let background = NSVisualEffectView(frame: NSRect(origin: .zero, size: Self.size))
-        background.material = .popover
-        background.blendingMode = .behindWindow
-        background.state = .active
-        background.maskImage = Self.roundedMask(radius: 20)
-        let content = NSHostingView(rootView: PanelView(model: model))
-        content.sizingOptions = [] // the window sets the size, so the user can resize it
-        content.frame = background.bounds
-        content.autoresizingMask = [.width, .height]
-        background.addSubview(content)
+        let background = Self.background(PanelView(model: model), size: Self.size)
         let edges = ResizeEdges(frame: background.bounds)
         edges.autoresizingMask = [.width, .height]
         background.addSubview(edges)
@@ -121,6 +126,16 @@ final class PanelController {
         NotificationCenter.default.addObserver(
             forName: NSWindow.didResignKeyNotification, object: panel, queue: .main
         ) { [weak self] _ in self?.hide() }
+        for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: panel, queue: .main) { [weak self] _ in
+                self?.updatePreview()
+            }
+        }
+        model.onPreviewChange = { [weak self] in self?.updatePreview() }
+    }
+
+    private func updatePreview() {
+        if panel.isVisible, model.selected?.preview != nil { preview.show(beside: panel) } else { preview.hide() }
     }
 
     func toggle() { panel.isVisible ? hide() : show() }
@@ -128,6 +143,7 @@ final class PanelController {
     func show() {
         model.query = ""
         model.selectFirst()
+        model.markedText = nil
         model.hoveredID = nil
         model.renamingID = nil
         model.shown += 1
@@ -135,10 +151,13 @@ final class PanelController {
         panel.alphaValue = 0
         panel.makeKeyAndOrderFront(nil)
         panel.invalidateShadow()
+        preview.alphaValue = 0
+        updatePreview()
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.12
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             panel.animator().alphaValue = 1
+            preview.animator().alphaValue = 1
         }
         if monitor == nil {
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] in self?.handle($0) }
@@ -148,6 +167,7 @@ final class PanelController {
     /// Closes at once, with no fade: the panel must stop being key before Stash sends ⌘V (see Clipboard.paste).
     func hide() {
         model.renamingID = nil
+        preview.hide()
         panel.orderOut(nil)
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
@@ -170,6 +190,9 @@ final class PanelController {
         case (15, .command): model.startRename()         // ⌘R
         case (40, .command): model.query = ""            // ⌘K
         case (51, .command): model.delete()              // ⌘⌫
+        case (8, .command):                              // ⌘C, for text marked in the preview
+            guard let part = model.part else { return event }
+            model.onCopy?(part)
         default: return event
         }
         return nil
@@ -183,6 +206,21 @@ final class PanelController {
         let size = NSSize(width: min(panel.frame.width, area.width), height: min(panel.frame.height, area.height))
         panel.setFrame(NSRect(x: area.midX - size.width / 2, y: area.midY - size.height / 2,
                               width: size.width, height: size.height), display: false)
+    }
+
+    /// `view` on the system material, kept in its active look: Stash itself is never the active app.
+    static func background(_ view: some View, size: NSSize) -> NSVisualEffectView {
+        let background = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+        background.material = .popover
+        background.blendingMode = .behindWindow
+        background.state = .active
+        background.maskImage = roundedMask(radius: 20)
+        let content = NSHostingView(rootView: view)
+        content.sizingOptions = [] // the window sets the size, so the user can resize it
+        content.frame = background.bounds
+        content.autoresizingMask = [.width, .height]
+        background.addSubview(content)
+        return background
     }
 
     private static func roundedMask(radius: CGFloat) -> NSImage {
@@ -203,8 +241,6 @@ final class PanelController {
 struct PanelView: View {
     @Bindable var model: PanelModel
     @FocusState private var searchFocused: Bool
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let items = model.visible
@@ -220,11 +256,9 @@ struct PanelView: View {
         }
         .frame(minWidth: PanelController.minSize.width, maxWidth: .infinity,
                minHeight: PanelController.minSize.height, maxHeight: .infinity)
-        .overlay(
-            RoundedRectangle(cornerRadius: 20)
-                .strokeBorder(contrast == .increased ? Color.primary : Color.primary.opacity(scheme == .dark ? 0.30 : 0.18),
-                              lineWidth: contrast == .increased ? 1.5 : 0.5))
+        .overlay(PanelBorder())
         .onAppear { focusSearch() }
+        .onChange(of: model.selected?.preview != nil) { model.onPreviewChange?() }
         .onChange(of: model.shown) { focusSearch() }
         .onChange(of: model.renamingID) {
             if model.renamingID == nil { focusSearch() } else { searchFocused = false } // the name field takes it
@@ -376,6 +410,18 @@ struct PanelView: View {
     }
 }
 
+/// The thin line around the panel and the preview.
+struct PanelBorder: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 20)
+            .strokeBorder(contrast == .increased ? Color.primary : Color.primary.opacity(scheme == .dark ? 0.30 : 0.18),
+                          lineWidth: contrast == .increased ? 1.5 : 0.5)
+    }
+}
+
 struct Row: View {
     let item: Item
     let store: Store
@@ -497,14 +543,22 @@ struct Row: View {
     /// Bold and underline the search matches.
     static func highlighted(_ text: String, _ query: String) -> AttributedString {
         var result = AttributedString(text)
-        guard !query.isEmpty else { return result }
-        var start = text.startIndex
-        while let found = text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], range: start..<text.endIndex),
-              !found.isEmpty {
+        for found in matches(in: text, query) {
             if let range = Range(found, in: result) {
                 result[range].inlinePresentationIntent = .stronglyEmphasized
                 result[range].underlineStyle = .single
             }
+        }
+        return result
+    }
+
+    static func matches(in text: String, _ query: String) -> [Range<String.Index>] {
+        guard !query.isEmpty else { return [] }
+        var result: [Range<String.Index>] = []
+        var start = text.startIndex
+        while let found = text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], range: start..<text.endIndex),
+              !found.isEmpty {
+            result.append(found)
             start = found.upperBound
         }
         return result
@@ -535,22 +589,20 @@ struct RenameField: View {
 
 struct Footer: View {
     let model: PanelModel
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let actions = self.actions
         HStack(spacing: 12) {
             ForEach(actions, id: \.key) { action in
                 HStack(spacing: 8) {
-                    keycap(action.key)
+                    Keycap(label: action.key)
                     Text(action.label).font(.system(size: 11))
                 }
                 .fixedSize()
             }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                keycap("esc")
+                Keycap(label: "esc")
                 if actions.count < 5 { Text("Close").font(.system(size: 11)) }
             }
             .fixedSize()
@@ -568,8 +620,14 @@ struct Footer: View {
         // leaves out Private; the right-click menu still lists both.
         return item.actions.filter { $0.kind != (item.pinned ? .privacy : .rename) }.map { ($0.key, $0.label) }
     }
+}
 
-    private func keycap(_ label: String) -> some View {
+struct Keycap: View {
+    let label: String
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
         let shape = RoundedRectangle(cornerRadius: 4)
         let increased = contrast == .increased
         return Text(label)
@@ -608,14 +666,23 @@ struct Thumbnail: View {
               let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = props[kCGImagePropertyPixelWidth] as? Int,
               let height = props[kCGImagePropertyPixelHeight] as? Int,
-              let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceThumbnailMaxPixelSize: 96,
-              ] as CFDictionary)
+              let thumb = scaled(source, maxPixels: 96)
         else { return nil }
         let entry = (NSImage(cgImage: thumb, size: .zero), CGSize(width: width, height: height))
         cache[url] = entry
         return entry
+    }
+
+    /// The small cached image, to show while a larger one loads.
+    static func image(_ url: URL) -> NSImage? { load(url)?.image }
+
+    /// The image scaled down to `maxPixels` on its longer side. Slow for a large file, so it
+    /// may run off the main thread.
+    nonisolated static func scaled(_ source: CGImageSource, maxPixels: Int) -> CGImage? {
+        CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+        ] as CFDictionary)
     }
 }
 
@@ -748,7 +815,7 @@ struct DragArea: NSViewRepresentable {
     func updateNSView(_ view: View, context: Context) {}
 }
 
-private extension View {
+extension View {
     /// Secondary text: 11 pt, secondary label color.
     func meta(weight: Font.Weight = .regular) -> some View {
         font(.system(size: 11, weight: weight)).foregroundStyle(.secondary)
