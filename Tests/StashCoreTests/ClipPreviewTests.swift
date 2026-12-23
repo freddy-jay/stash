@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import StashCore
 
-final class PreviewTests: XCTestCase {
+final class ClipPreviewTests: XCTestCase {
     func item(_ text: String) -> Item { Item(kind: .text, text: text, date: Date()) }
 
     func testImage() {
@@ -34,8 +34,8 @@ final class PreviewTests: XCTestCase {
     }
 
     func testLimit() {
-        XCTAssertEqual(item(String(repeating: "a ", count: Preview.limit)).preview,
-                       .text(String(repeating: "a ", count: Preview.limit / 2 - 1) + "a"))
+        XCTAssertEqual(item(String(repeating: "a ", count: ClipPreview.limit)).preview,
+                       .text(String(repeating: "a ", count: ClipPreview.limit / 2 - 1) + "a"))
     }
 
     func testHiddenClipsHaveNone() {

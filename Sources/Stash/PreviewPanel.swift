@@ -63,7 +63,7 @@ struct PreviewView: View {
     }
 
     @ViewBuilder
-    private func content(_ preview: Preview, _ item: Item) -> some View {
+    private func content(_ preview: ClipPreview, _ item: Item) -> some View {
         switch preview {
         case .image: PreviewImage(url: model.store.imageURL(for: item))
         case let .code(text): scrolling(text, Row.codeFont, cut: isCut(item))
@@ -71,7 +71,7 @@ struct PreviewView: View {
         }
     }
 
-    private func isCut(_ item: Item) -> Bool { item.text?.dropFirst(Preview.limit).isEmpty == false }
+    private func isCut(_ item: Item) -> Bool { item.text?.dropFirst(ClipPreview.limit).isEmpty == false }
 
     private func scrolling(_ text: String, _ font: Font, cut: Bool) -> some View {
         ScrollView {
@@ -79,7 +79,7 @@ struct PreviewView: View {
                 Text(Row.highlighted(text, model.query))
                     .font(font)
                     .lineSpacing(2)
-                if cut { Text("Shows the first \(Preview.limit) characters. Paste gives all of it.").meta() }
+                if cut { Text("Shows the first \(ClipPreview.limit) characters. Paste gives all of it.").meta() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
