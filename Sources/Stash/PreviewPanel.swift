@@ -124,6 +124,17 @@ private struct SelectableText: NSViewRepresentable {
         }
     }
 
+    /// Fills marked text with the accent color. AppKit marks it gray in a window that is not key.
+    final class LayoutManager: NSLayoutManager {
+        override func fillBackgroundRectArray(_ rects: UnsafePointer<NSRect>, count: Int,
+                                              forCharacterRange range: NSRange, color: NSColor) {
+            // The text has no background color of its own, so this is always the selection.
+            NSColor.selectedTextBackgroundColor.setFill()
+            super.fillBackgroundRectArray(rects, count: count, forCharacterRange: range, color: .selectedTextBackgroundColor)
+            color.setFill()
+        }
+    }
+
     final class Coordinator: NSObject, NSTextViewDelegate {
         var onMark: ((String?) -> Void)?
         var query: String?
@@ -138,7 +149,8 @@ private struct SelectableText: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let view = TextView(frame: .zero)
+        let view = TextView(usingTextLayoutManager: false) // TextKit 1, for LayoutManager
+        view.textContainer?.replaceLayoutManager(LayoutManager())
         view.isEditable = false
         view.isSelectable = true
         view.isRichText = false // copies plain text
