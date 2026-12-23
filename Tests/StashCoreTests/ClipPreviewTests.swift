@@ -38,6 +38,15 @@ final class ClipPreviewTests: XCTestCase {
                        .text(String(repeating: "a ", count: ClipPreview.limit / 2 - 1) + "a"))
     }
 
+    func testCutKeepsOnlyThePartWithoutFormatting() {
+        let whole = Item(kind: .text, text: "one two three", rtf: Data("r".utf8), html: Data("h".utf8), date: Date())
+        let cut = whole.cut(to: "two")
+        XCTAssertEqual(cut.id, whole.id) // paste moves the clip it came from to the top
+        XCTAssertEqual(cut.text, "two")
+        XCTAssertNil(cut.rtf)
+        XCTAssertNil(cut.html)
+    }
+
     func testHiddenClipsHaveNone() {
         let long = String(repeating: "word ", count: 50)
         var hidden = item(long)

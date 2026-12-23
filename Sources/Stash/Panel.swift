@@ -47,12 +47,8 @@ final class PanelModel {
     var part: String? { selected?.preview == nil ? nil : markedText }
 
     func pick(plain: Bool) {
-        guard var item = selected else { return }
-        if let part {
-            item.text = part
-            item.rtf = nil // the formatting is of the whole clip
-            item.html = nil
-        }
+        guard let selected else { return }
+        let item = part.map(selected.cut(to:)) ?? selected
         onPick?(item, plain && item.allows(.plainText))
     }
     /// Unpinning a private pin opens it, so it asks for Touch ID first.
@@ -624,7 +620,6 @@ struct Footer: View {
         // leaves out Private; the right-click menu still lists both.
         return item.actions.filter { $0.kind != (item.pinned ? .privacy : .rename) }.map { ($0.key, $0.label) }
     }
-
 }
 
 struct Keycap: View {

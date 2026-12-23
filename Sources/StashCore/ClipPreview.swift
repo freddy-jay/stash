@@ -14,6 +14,15 @@ public enum ClipPreview: Equatable {
 }
 
 extension Item {
+    /// The clip with only `part` of its text, to paste. Drops the formatting, which is of the whole text.
+    public func cut(to part: String) -> Item {
+        var item = self
+        item.text = part
+        item.rtf = nil
+        item.html = nil
+        return item
+    }
+
     /// Nil when the row already shows the whole clip, and always for private clips and detected
     /// keys: the preview must never show what the row hides.
     public var preview: ClipPreview? {
