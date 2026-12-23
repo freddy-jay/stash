@@ -8,12 +8,15 @@ final class PanelModel {
     let store: Store
     /// The search field writes its text back on focus changes, so only a real change resets the selection.
     var query = "" { didSet { if query != oldValue { selectFirst() } } }
-    var selectedID: UUID?
+    var selectedID: UUID? { didSet { if selectedID != oldValue { markedText = nil } } }
+    /// The text marked with the mouse in the preview. See `part`.
+    var markedText: String?
     var hoveredID: UUID?
     /// The pinned item whose name field is open.
     var renamingID: UUID?
     var shown = 0 // bumped on each show, to refocus the search field
     var onPick: ((Item, _ plain: Bool) -> Void)?
+    var onCopy: ((String) -> Void)?
     /// Called when the selected clip gets or loses a larger preview.
     var onPreviewChange: (() -> Void)?
 
@@ -40,7 +43,18 @@ final class PanelModel {
         hoveredID = nil
     }
 
-    func pick(plain: Bool) { if let selected { onPick?(selected, plain && selected.allows(.plainText)) } }
+    /// The part of the selected clip marked in the preview. Paste and copy use it in place of the whole clip.
+    var part: String? { selected?.preview == nil ? nil : markedText }
+
+    func pick(plain: Bool) {
+        guard var item = selected else { return }
+        if let part {
+            item.text = part
+            item.rtf = nil // the formatting is of the whole clip
+            item.html = nil
+        }
+        onPick?(item, plain && item.allows(.plainText))
+    }
     /// Unpinning a private pin opens it, so it asks for Touch ID first.
     func togglePin(_ item: Item? = nil) {
         guard let item = item ?? selected else { return }
@@ -50,6 +64,7 @@ final class PanelModel {
     /// Removing privacy from a private pin opens it, so it asks for Touch ID first.
     func togglePrivate(_ item: Item? = nil) {
         guard let item = item ?? selected else { return }
+        markedText = nil // the preview closes or opens
         whenUnlocked(item, reason: "remove privacy from a pinned clip") { [store] in store.togglePrivate(item.id) }
     }
 
@@ -132,6 +147,7 @@ final class PanelController {
     func show() {
         model.query = ""
         model.selectFirst()
+        model.markedText = nil
         model.hoveredID = nil
         model.renamingID = nil
         model.shown += 1
@@ -178,6 +194,9 @@ final class PanelController {
         case (15, .command): model.startRename()         // ⌘R
         case (40, .command): model.query = ""            // ⌘K
         case (51, .command): model.delete()              // ⌘⌫
+        case (8, .command):                              // ⌘C, for text marked in the preview
+            guard let part = model.part else { return event }
+            model.onCopy?(part)
         default: return event
         }
         return nil
@@ -528,14 +547,22 @@ struct Row: View {
     /// Bold and underline the search matches.
     static func highlighted(_ text: String, _ query: String) -> AttributedString {
         var result = AttributedString(text)
-        guard !query.isEmpty else { return result }
-        var start = text.startIndex
-        while let found = text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], range: start..<text.endIndex),
-              !found.isEmpty {
+        for found in matches(in: text, query) {
             if let range = Range(found, in: result) {
                 result[range].inlinePresentationIntent = .stronglyEmphasized
                 result[range].underlineStyle = .single
             }
+        }
+        return result
+    }
+
+    static func matches(in text: String, _ query: String) -> [Range<String.Index>] {
+        guard !query.isEmpty else { return [] }
+        var result: [Range<String.Index>] = []
+        var start = text.startIndex
+        while let found = text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], range: start..<text.endIndex),
+              !found.isEmpty {
+            result.append(found)
             start = found.upperBound
         }
         return result
@@ -566,22 +593,20 @@ struct RenameField: View {
 
 struct Footer: View {
     let model: PanelModel
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let actions = self.actions
         HStack(spacing: 12) {
             ForEach(actions, id: \.key) { action in
                 HStack(spacing: 8) {
-                    keycap(action.key)
+                    Keycap(label: action.key)
                     Text(action.label).font(.system(size: 11))
                 }
                 .fixedSize()
             }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                keycap("esc")
+                Keycap(label: "esc")
                 if actions.count < 5 { Text("Close").font(.system(size: 11)) }
             }
             .fixedSize()
@@ -600,7 +625,14 @@ struct Footer: View {
         return item.actions.filter { $0.kind != (item.pinned ? .privacy : .rename) }.map { ($0.key, $0.label) }
     }
 
-    private func keycap(_ label: String) -> some View {
+}
+
+struct Keycap: View {
+    let label: String
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
         let shape = RoundedRectangle(cornerRadius: 4)
         let increased = contrast == .increased
         return Text(label)

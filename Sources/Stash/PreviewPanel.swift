@@ -5,7 +5,7 @@ import SwiftUI
 
 /// A larger look at the selected clip, in its own window beside the panel, so the panel keeps
 /// the size and place the user knows. It never takes keyboard focus (a borderless window
-/// cannot become key), so clicks and scrolling in it leave the panel open.
+/// cannot become key), so the panel stays open and keeps the keys while the mouse scrolls or marks text here.
 final class PreviewPanel: NSPanel {
     private static let maxWidth: CGFloat = 480
     private static let minWidth: CGFloat = 240
@@ -52,7 +52,8 @@ struct PreviewView: View {
     var body: some View {
         Group {
             if let item = model.selected, let preview = item.preview {
-                content(preview, item).id(item.id) // a new clip starts at its top
+                content(preview, item)
+                    .id([AnyHashable(item.id), AnyHashable(model.shown)]) // starts at the top, with nothing marked
             } else {
                 Color.clear
             }
@@ -66,24 +67,116 @@ struct PreviewView: View {
     private func content(_ preview: ClipPreview, _ item: Item) -> some View {
         switch preview {
         case .image: PreviewImage(url: model.store.imageURL(for: item))
-        case let .code(text): scrolling(text, Row.codeFont, cut: isCut(item))
-        case let .text(text): scrolling(text, .system(size: 13), cut: isCut(item))
+        case let .code(text): reader(text, .monospacedSystemFont(ofSize: 12, weight: .regular), cut: isCut(item))
+        case let .text(text): reader(text, .systemFont(ofSize: 13), cut: isCut(item))
         }
     }
 
     private func isCut(_ item: Item) -> Bool { item.text?.dropFirst(ClipPreview.limit).isEmpty == false }
 
-    private func scrolling(_ text: String, _ font: Font, cut: Bool) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(Row.highlighted(text, model.query))
-                    .font(font)
-                    .lineSpacing(2)
-                if cut { Text("Shows the first \(ClipPreview.limit) characters. Paste gives all of it.").meta() }
+    private func reader(_ text: String, _ font: NSFont, cut: Bool) -> some View {
+        VStack(spacing: 0) {
+            SelectableText(text: text, font: font, query: model.query) { model.markedText = $0 }
+            if model.part != nil {
+                bar {
+                    Keycap(label: "↵")
+                    Text("Paste selection").font(.system(size: 11)).padding(.trailing, 4)
+                    Keycap(label: "⌘C")
+                    Text("Copy selection").font(.system(size: 11))
+                }
+            } else if cut {
+                bar { Text("Shows the first \(ClipPreview.limit) characters. Paste gives all of it.").meta() }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
         }
+    }
+
+    private func bar(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 8) {
+                content()
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 40)
+        }
+    }
+}
+
+/// Scrolling text to mark with the mouse. An AppKit view, because SwiftUI's selectable `Text`
+/// does not say what is marked, and needs a window with keyboard focus.
+private struct SelectableText: NSViewRepresentable {
+    let text: String
+    let font: NSFont
+    let query: String
+    let onMark: (String?) -> Void
+
+    final class TextView: NSTextView {
+        // The preview is never the key window, so every click in it is a "first" one.
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        /// Only Copy. The items of the standard menu go to the key window, which is the panel.
+        override func menu(for event: NSEvent) -> NSMenu? {
+            guard selectedRange().length > 0 else { return nil }
+            let menu = NSMenu()
+            menu.addItem(withTitle: "Copy", action: #selector(copy(_:)), keyEquivalent: "").target = self
+            return menu
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var onMark: ((String?) -> Void)?
+        var query: String?
+
+        func textViewDidChangeSelection(_ note: Notification) {
+            guard let view = note.object as? NSTextView else { return }
+            let range = view.selectedRange()
+            onMark?(range.length > 0 ? (view.string as NSString).substring(with: range) : nil)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let view = TextView(frame: .zero)
+        view.isEditable = false
+        view.isSelectable = true
+        view.isRichText = false // copies plain text
+        view.drawsBackground = false
+        view.textContainerInset = NSSize(width: 16, height: 16)
+        view.textContainer?.lineFragmentPadding = 0
+        view.textContainer?.widthTracksTextView = true
+        view.isVerticallyResizable = true
+        view.isHorizontallyResizable = false
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        view.autoresizingMask = [.width]
+        view.setAccessibilityLabel("Clip preview")
+        view.string = text
+        view.delegate = context.coordinator // after the text, so only the user's marks are reported
+
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.documentView = view
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        context.coordinator.onMark = onMark
+        // The view is made anew for each clip, so only the search can change. Styling keeps the marks.
+        guard context.coordinator.query != query, let storage = (scroll.documentView as? NSTextView)?.textStorage else { return }
+        context.coordinator.query = query
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 2
+        let bold = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
+        storage.beginEditing()
+        storage.setAttributes([.font: font, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph],
+                              range: NSRange(location: 0, length: storage.length))
+        for range in Row.matches(in: text, query) {
+            storage.addAttributes([.font: bold, .underlineStyle: NSUnderlineStyle.single.rawValue],
+                                  range: NSRange(range, in: text))
+        }
+        storage.endEditing()
     }
 }
 

@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         panel = PanelController(store: store)
         panel.model.onPick = { [unowned self] item, plain in paste(item, plain: plain) }
+        panel.model.onCopy = { [unowned self] in clipboard.copy($0) }
 
         Hotkey.register(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(cmdKey | shiftKey)) { [unowned self] in
             panel.toggle()
