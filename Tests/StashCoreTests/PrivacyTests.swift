@@ -111,8 +111,18 @@ final class RowContentTests: XCTestCase {
         var it = item("correct horse battery")
         it.isPrivate = true
         XCTAssertEqual(it.content, RowContent(kind: .private, title: "co  ••••••  ry", detail: ""))
-        it.text = "hunter22pw!" // under 12 characters: nothing shown
+        it.text = "hunter22pw!" // 4 to 11 characters: first character only
+        XCTAssertEqual(it.content.title, "h  ••••••")
+        it.text = "F$s3a@!"
+        XCTAssertEqual(it.content.title, "F  ••••••")
+        it.text = "abcd" // exactly 4
+        XCTAssertEqual(it.content.title, "a  ••••••")
+        it.text = "abc" // under 4: nothing shown
         XCTAssertEqual(it.content.title, "••••••")
+        it.text = "   "
+        XCTAssertEqual(it.content.title, "••••••")
+        it.text = "\nabcd" // a leading newline is trimmed before the first character is taken
+        XCTAssertEqual(it.content.title, "a  ••••••")
         it.text = "hunter22pw!x" // exactly 12
         XCTAssertEqual(it.content.title, "hu  ••••••  !x")
     }
