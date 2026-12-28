@@ -35,6 +35,8 @@ brew install --cask freddy-jay/tap/stash
 
 Or download `Stash-<version>.dmg` from [Releases](https://github.com/freddy-jay/stash/releases), open it and drag Stash to Applications. Then open Stash and allow Accessibility access when macOS asks.
 
+To open Stash when you log in, pick Launch at Login in the menu bar. It is off until you turn it on.
+
 To update, run `brew upgrade --cask stash`, or pick Check for Updates in the menu bar to open the latest release.
 
 ## Run locally
@@ -80,7 +82,7 @@ defaults write io.github.freddy-jay.stash ignoredApps -array com.1password.1pass
 
 To release, push a version tag such as `v1.0.0`. The [release workflow](.github/workflows/release.yml) builds a universal app, signs and notarizes it, publishes it on the Releases page and updates the cask in `freddy-jay/homebrew-tap`. The secrets it needs are listed at the top of that file.
 
-Not done yet: paste stack, text transforms, launch at login, iCloud sync, a settings window.
+Not done yet: paste stack, text transforms, iCloud sync, a settings window.
 
 </details>
 
