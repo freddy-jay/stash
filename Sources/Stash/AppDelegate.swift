@@ -2,7 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import StashCore
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     var store: Store!
     var clipboard: Clipboard!
     var panel: PanelController!
@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Show History (⌘⇧V)", action: #selector(showPanel), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Clear History (keeps pins)", action: #selector(clear), keyEquivalent: "").target = self
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Launch at Login", action: #selector(toggleLoginItem), keyEquivalent: "").target = self
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         menu.addItem(withTitle: "Check for Updates (you have \(version))…", action: #selector(openReleases), keyEquivalent: "")
             .target = self
@@ -57,6 +58,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func showPanel() { panel.show() }
     @objc func clear() { store.clearUnpinned() }
+    @objc func toggleLoginItem() { LoginItem.toggle() }
+    /// Runs each time the menu opens, so the checkmark follows changes made in System Settings.
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(toggleLoginItem) { item.state = LoginItem.isOn ? .on : .off }
+        return true
+    }
     /// Opens the latest release in the browser. Stash itself never uses the network (SECURITY.md).
     @objc func openReleases() {
         NSWorkspace.shared.open(URL(string: "https://github.com/freddy-jay/stash/releases/latest")!)

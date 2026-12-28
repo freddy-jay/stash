@@ -9,7 +9,8 @@ Key facts:
 - Price: free. License: MIT. Written in Swift (SwiftUI and AppKit), no third-party dependencies.
 - Data location: `~/Library/Application Support/Stash/`. Nothing leaves the Mac.
 - Private clips: Command L marks a clip private (memory only, hidden from search). Pinned private clips are AES-GCM encrypted, key in the login keychain, and need Touch ID or the login password to paste.
-- Not built yet: iCloud sync, paste stack, text transforms, launch at login, settings window.
+- Launch at login: off by default, turn it on from the menu bar menu.
+- Not built yet: iCloud sync, paste stack, text transforms, settings window.
 
 ## Docs
 
